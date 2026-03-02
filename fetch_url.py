@@ -51,40 +51,44 @@ async def fetch(url, session=None):
 import xml.etree.ElementTree as ET
 
 async def process_url(url, session, process_func):
+    # RSS 피드 주소인 경우 xml 파서를 사용하여 데이터 누락 방지
+    parser = "xml" if "rss" in url.lower() or "feeds" in url.lower() else "html.parser"
+    
     response = await fetch(url, session)
-    soup = BeautifulSoup(response, "html.parser")
-    await process_func(url, soup, session)
-	
+    if response:
+        soup = BeautifulSoup(response, parser)
+        await process_func(url, soup, session)	
 	
 async def process_blogspot_rss(url, soup, session):
     print(f"\n블로그 RSS 수집 시작 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
     initial_count = len(campaign_urls)
 
-    
-    items = soup.find_all(['item', 'entry']) # RSS/Atom 공통 지원
-    
-    if not items: # 네임스페이스 대응
+    # 제외할 주소 목록
+    exclude_list = ["new-m.pay.naver.com/pcpay/eventbenefit", "pay.naver.com/about"]
+
+    # 1. RSS(item) 또는 Atom(entry) 태그 모두 찾기
+    items = soup.find_all(['item', 'entry'])
+    if not items:
+        # 네임스페이스 대응 (태그 이름 뒤쪽만 검사)
         items = soup.find_all(lambda tag: tag.name.split(':')[-1] in ['item', 'entry'])
 
     print(f"피드에서 찾은 게시글 후보: {len(items)}개")
 
     for item in items:
-        title_tag = item.find(['title', 'atom:title'])
-        title = title_tag.text.strip() if title_tag else "제목 없음"
-        
-        content_tag = item.find(['description', 'content', 'atom:content', 'summary'])
+        # 본문 내용 추출
+        content_tag = item.find(['description', 'content', 'summary'])
         if content_tag:
             content_html = content_tag.text
-            # 방법 1: 정규식으로 모든 네이버 링크 추출 (가장 확실함)
+            # 2. 정규식으로 네이버 링크 싹 긁어오기
             raw_links = re.findall(r'https?://[^\s<>"]+naver\.com[^\s<>"]*', content_html)
             
             for href in raw_links:
-                # 제외 목록 필터링
-                if not any(ex in href for ex in EXCLUDE_LIST):
+                # 제외 목록 체크 및 중복 제거
+                if not any(ex in href for ex in exclude_list):
                     campaign_urls.add(href)
 
     added = len(campaign_urls) - initial_count
-    print(f"블로그에서 수집된 URL 수: {added}")
+    print(f"블로그에서 수집된 URL 수: {added}개")
 	
 async def process_ppomppu_url(url, soup, session):
     print("뽐뿌 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
