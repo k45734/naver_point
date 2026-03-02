@@ -34,21 +34,26 @@ def get_ua():
 
 async def naver_login(page, nid, npw, tt, tci):
     await page.goto("https://new-m.pay.naver.com/pcpay")
-    if not page.url.startswith("https://nid.naver.com/"):
-        print(f"{nid} - 기존 네이버 로그인 정보 이용 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
+    
+    # 이미 로그인된 상태인지 확인
+    if "nid.naver.com" not in page.url:
+        print(f"{nid} - 기존 세션으로 자동 로그인 성공")
         return True
+
     try:
-        await page.locator("#id").fill(nid)
-        await page.locator("#pw").fill(npw)
-        await page.locator("#pw").press("Enter")
-        await page.wait_for_selector('a:has-text("로그아웃")', state="visible")
-        print(f"{nid} - 네이버 로그인 성공 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
+        # 로그인 시도 전 대기
+        await page.wait_for_selector("#id", timeout=5000)
+        await page.fill("#id", nid)
+        await page.fill("#pw", npw)
+        await page.click("#log\.login") # 엔터 대신 버튼 클릭 시도
+        
+        # 로그인 성공 판정 시간을 조금 더 여유 있게 조정
+        await page.wait_for_selector('a:has-text("로그아웃")', timeout=15000)
         return True
     except Exception as e:
-        print(f"{nid} - 네이버 로그인 실패 - {e} - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
-        await page.screenshot(path=f"login_error_{nid}_{datetime.now(seoul_tz).strftime('%Y%m%d_%H%M%S')}.png")
-        if tt and tci:
-            await send_telegram_message(tt, tci, f"{nid} - 네이버 로그인 실패")
+        # 실패 시 현재 화면 스크린샷 저장 (Artifacts로 확인 가능)
+        await page.screenshot(path="login_failed.png")
+        print(f"{nid} - 로그인 실패. 스크린샷을 확인하세요.")
         return False
 
 
