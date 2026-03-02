@@ -63,6 +63,7 @@ async def process_ppomppu_url(url, soup, session):
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
 async def process_clien_url(url, soup, session): # session_db 추가
+    initial_count = len(campaign_urls)
     print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     
     links = soup.select('a.list_subject')
@@ -74,16 +75,16 @@ async def process_clien_url(url, soup, session): # session_db 추가
         if any(kw in title_text for kw in keywords):
             href = link.get('href')
             if href:
-                full_url = "https://www.clien.net" + href if href.startswith('/') else href
+                full_link = "https://www.clien.net" + href if href.startswith('/') else href
                 # 여기서 session_db를 넘겨주어야 저장 로직이 작동합니다.
-                await process_page(full_url, session_db)
+                await fetch(full_link, session)
                 
-    print(f"클리앙에서 수집된 URL 수: {new_urls_count}")
-    print("클리앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+    print(f"클리앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
 
 
 
 async def process_damoang_url(url, soup, session): # session_db 추가
+    initial_count = len(campaign_urls)
     print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     
     links = soup.select('div.list-title a.na-subject')
@@ -95,10 +96,9 @@ async def process_damoang_url(url, soup, session): # session_db 추가
         if any(kw in title_text for kw in keywords):
             href = link.get('href')
             if href:
-                await process_page(href, session_db)
+                await fetch(full_link, session)
             
-    print(f"다모앙에서 수집된 URL 수: {new_urls_count}")
-    print("다모앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+    print(f"다모앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
 
 
 async def save_naver_campaign_urls(session_db):
