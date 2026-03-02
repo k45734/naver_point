@@ -62,39 +62,38 @@ async def process_ppomppu_url(url, soup, session):
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
-async def process_clien_url(url, session):
+async def process_clien_url(url, session, session_db): # session_db 추가
     print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    base_url = "https://www.clien.net/service/board/jirum"
     html = await fetch_url(url, session)
     if not html:
         return
     
     soup = BeautifulSoup(html, 'html.parser')
-    # 클리앙 게시글 제목 링크 추출 (언더바 주의)
     links = soup.select('a.list_subject')
     
     keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"]
 
     for link in links:
         title_text = link.get_text(strip=True)
-        # 키워드 필터링 (soup-contains 대신 파이썬 조건문)
         if any(kw in title_text for kw in keywords):
             href = link.get('href')
             if href:
                 full_url = "https://www.clien.net" + href if href.startswith('/') else href
-                await process_page(full_url, session)
+                # 여기서 session_db를 넘겨주어야 저장 로직이 작동합니다.
+                await process_page(full_url, session_db)
                 
     print(f"클리앙에서 수집된 URL 수: {new_urls_count}")
     print("클리앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
-async def process_damoang_url(url, session):
+
+
+async def process_damoang_url(url, session, session_db): # session_db 추가
     print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     html = await fetch_url(url, session)
     if not html:
         return
     
     soup = BeautifulSoup(html, 'html.parser')
-    # 다모앙 게시글 제목 링크 추출
     links = soup.select('div.list-title a.na-subject')
     
     keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"]
@@ -104,8 +103,7 @@ async def process_damoang_url(url, session):
         if any(kw in title_text for kw in keywords):
             href = link.get('href')
             if href:
-                # 다모앙 상세 페이지 처리
-                await process_page(href, session)
+                await process_page(href, session_db)
             
     print(f"다모앙에서 수집된 URL 수: {new_urls_count}")
     print("다모앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
