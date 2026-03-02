@@ -62,7 +62,7 @@ async def process_ppomppu_url(url, soup, session):
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
-async def process_clien_url(url, session, session_db): # session_db 추가
+async def process_clien_url(url, soup, session): # session_db 추가
     print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     
     links = soup.select('a.list_subject')
@@ -83,7 +83,7 @@ async def process_clien_url(url, session, session_db): # session_db 추가
 
 
 
-async def process_damoang_url(url, session, session_db): # session_db 추가
+async def process_damoang_url(url, soup, session): # session_db 추가
     print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     
     links = soup.select('div.list-title a.na-subject')
