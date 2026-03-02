@@ -1,4 +1,4 @@
-import asyncio,re
+import asyncio,re,cloudscraper
 import pytz
 import random
 from aiohttp import ClientSession
@@ -62,62 +62,83 @@ async def process_ppomppu_url(url, soup, session):
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 	
-# 1. 클리앙 수집 (분석하신 span.list_subject > a 구조 반영)
+# 1. 클리앙 (선택자 단순화 및 텍스트 검사 강화)
 async def process_clien_url(url, soup, session):
-    print("클리앙 수집 시작...")
+    print(f"클리앙 분석 시작: {url}")
     initial_count = len(campaign_urls)
     base_url = "https://www.clien.net"
     
-    # span.list_subject 안에 있는 a 태그를 정확히 순회
-    items = soup.select('span.list_subject a[data-role="list-title-text"]')
+    # 1. 목록에서 제목과 링크 추출 (data-role 활용)
+    items = soup.find_all("a", {"data-role": "list-title-text"})
     
     for a_tag in items:
-        title = a_tag.get_text(strip=True)
+        # 줄바꿈, 탭 등 지저분한 공백 제거 (로컬 테스트 성공의 핵심)
+        title = a_tag.get_text().replace('\n','').replace('\t','').replace('\r','').strip()
+        
         # 키워드 필터링
         if any(kw in title for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"]):
             href = a_tag['href']
             full_link = urljoin(base_url, href)
             
-            # 상세 페이지 진입 (뽐뿌 방식)
+            # 2. 상세 페이지 진입
             res = await fetch(full_link, session)
-            if not res: continue
-            inner_soup = BeautifulSoup(res, "html.parser")
-            
-            # 본문(post_content) 내 네이버 링크 추출
-            content = inner_soup.select_one('.post_content')
-            if content:
-                for link in content.find_all("a", href=True):
-                    if "naver.com" in link["href"]:
-                        campaign_urls.add(link["href"])
+            if res:
+                inner_soup = BeautifulSoup(res, "html.parser")
+                # 클리앙 본문의 가변적인 클래스 대응
+                content = inner_soup.select_one('.post_article') or inner_soup.select_one('.post_content')
+                
+                if content:
+                    for link in content.find_all("a", href=True):
+                        raw_href = link["href"]
+                        # 네이버 관련 링크만 선별 수집
+                        if "naver.com" in raw_href:
+                            campaign_urls.add(raw_href)
 
-    print(f"클리앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
+    added = len(campaign_urls) - initial_count
+    print(f"클리앙 수집 완료: +{added}개")
 
-# 2. 다모앙 수집 (보내주신 da-article-link 구조 반영)
-async def process_damoang_url(url, soup, session):
-    print("다모앙 수집 시작...")
+async def process_damoang_url(url, soup, session, session_db=None):
+    print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
     initial_count = len(campaign_urls)
     
-    # 다모앙은 a 태그 자체가 제목 클래스를 가짐
-    items = soup.select('a.da-article-link')
+    # [핵심] 클라우드플레어 우회용 스크래퍼 생성
+    scraper = cloudscraper.create_scraper()
+    
+    # 1. 목록 탐색 (로컬 테스트에서 검증된 select 방식)
+    items = soup.select('a[data-testid="article-title-in-list"]')
+    print(f"목록에서 찾은 게시글 후보: {len(items)}개")
     
     for a_tag in items:
-        # title 속성이나 내부 텍스트 모두 검사
-        title = a_tag.get('title', '') or a_tag.get_text(strip=True)
-        if any(kw in title for kw in ["네이버", "N페이", "네페", "NPAY"]):
-            post_url = a_tag['href']
+        attr_title = a_tag.get('title', '').strip()
+        text_content = a_tag.get_text().replace('\n', '').strip()
+        full_text = attr_title if attr_title else text_content
+        
+        # 키워드 필터링
+        if any(kw in full_text for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"]):
+            post_url = urljoin("https://damoang.net", a_tag['href'])
+            print(f"[매칭 확인] 상세페이지 진입: {full_text[:20]}...")
             
-            # 상세 페이지 진입
-            res = await fetch(post_url, session)
-            if not res: continue
-            inner_soup = BeautifulSoup(res, "html.parser")
-            
-            # 다모앙 본문 내 네이버 링크 추출
-            for link in inner_soup.find_all("a", href=True):
-                if "naver.com" in link["href"]:
-                    campaign_urls.add(link["href"])
+            # 2. 상세 페이지 우회 접속
+            try:
+                # cloudscraper는 동기 방식이므로 실전 환경에 따라 
+                # loop.run_in_executor 등을 고려할 수 있으나 우선 기본 get으로 처리
+                res = scraper.get(post_url, timeout=10)
+                if res.status_code == 200:
+                    inner_soup = BeautifulSoup(res.text, "html.parser")
+                    found_links = 0
+                    for link in inner_soup.find_all("a", href=True):
+                        href = link["href"]
+                        if "naver.com" in href:
+                            campaign_urls.add(href)
+                            found_links += 1
+                    if found_links > 0:
+                        print(f"   => 네이버 링크 {found_links}개 수집 완료!")
+            except Exception as e:
+                print(f"   => 상세페이지 접속 실패: {e}")
 
-    print(f"다모앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
-		
+    added = len(campaign_urls) - initial_count
+    print(f"다모앙 최종 수집 완료: +{added}개")
+	
 async def save_naver_campaign_urls(session_db):
     urls = [
         ("https://www.clien.net/service/board/jirum?category=1000240", process_clien_url),
