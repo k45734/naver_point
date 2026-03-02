@@ -47,13 +47,45 @@ async def fetch(url, session=None):
     except Exception as e:
         print(f"접속 에러 ({url}): {e}")
         return None
-
+		
+import xml.etree.ElementTree as ET
 
 async def process_url(url, session, process_func):
     response = await fetch(url, session)
     soup = BeautifulSoup(response, "html.parser")
     await process_func(url, soup, session)
+	
+	
+async def process_blogspot_rss(url, soup, session):
+    print(f"\n블로그 RSS 수집 시작 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
+    initial_count = len(campaign_urls)
 
+    
+    items = soup.find_all(['item', 'entry']) # RSS/Atom 공통 지원
+    
+    if not items: # 네임스페이스 대응
+        items = soup.find_all(lambda tag: tag.name.split(':')[-1] in ['item', 'entry'])
+
+    print(f"피드에서 찾은 게시글 후보: {len(items)}개")
+
+    for item in items:
+        title_tag = item.find(['title', 'atom:title'])
+        title = title_tag.text.strip() if title_tag else "제목 없음"
+        
+        content_tag = item.find(['description', 'content', 'atom:content', 'summary'])
+        if content_tag:
+            content_html = content_tag.text
+            # 방법 1: 정규식으로 모든 네이버 링크 추출 (가장 확실함)
+            raw_links = re.findall(r'https?://[^\s<>"]+naver\.com[^\s<>"]*', content_html)
+            
+            for href in raw_links:
+                # 제외 목록 필터링
+                if not any(ex in href for ex in EXCLUDE_LIST):
+                    campaign_urls.add(href)
+
+    added = len(campaign_urls) - initial_count
+    print(f"블로그에서 수집된 URL 수: {added}")
+	
 async def process_ppomppu_url(url, soup, session):
     print("뽐뿌 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     initial_count = len(campaign_urls)
@@ -160,7 +192,8 @@ async def save_naver_campaign_urls(session_db):
     urls = [
         ("https://www.clien.net/service/board/jirum?category=1000240", process_clien_url),
         ("https://m.ppomppu.co.kr/new/bbs_list.php?id=coupon&extref=1", process_ppomppu_url),
-        ("https://damoang.net/economy", process_damoang_url)
+        ("https://damoang.net/economy", process_damoang_url),
+        ("https://luckyquiz3.blogspot.com/feeds/posts/default/-/기타?alt=rss", process_blogspot_rss)
     ]
     async with ClientSession() as session:
         for url, process_func in urls:
