@@ -41,7 +41,7 @@ async def process_url(url, session, process_func):
 async def process_clien_url(url, soup, session):
     print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     initial_count = len(campaign_urls)
-    list_subject_links = soup.select('[class="list_item symph-row"]')
+    list_subject_links = soup.select('a.list_subject')
     naver_links = []
     for span in list_subject_links:
         a_tag = span.select_one(':-soup-contains("네이버")')
@@ -98,7 +98,7 @@ async def process_damoang_url(url, soup, session):
     
     # 1. 'bo_list' ID 대신 'list-item' 클래스를 가진 모든 게시글 링크 탐색
     # 다모앙 게시판의 각 항목은 div.list-item 구조임
-    items = soup.select('div.list-item a.subject-ellipsis')
+    items = soup.select('div.list-title a.na-subject')
     
     naver_links = []
     for item in items:
