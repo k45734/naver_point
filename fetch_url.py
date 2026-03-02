@@ -103,31 +103,28 @@ async def process_clien_url(url, soup, session, session_db):
     print(f"클리앙에서 수집된 URL 수: {added_count}")
 
 
-# 2. 다모앙 수집 (뽐뿌 스타일 + 보내주신 HTML 클래스 반영)
-async def process_damoang_url(url, soup, session):
-    print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+# 다모앙 전용 (보내주신 html 소스 69656번 글 완벽 타격)
+async def process_damoang_url(url, soup, session, session_db):
+    print("다모앙 URL 수집 시작")
     initial_count = len(campaign_urls)
     
-    # [수정] 보내주신 소스에 맞춰 클래스명을 'da-article-link'로 타격합니다.
+    # da-article-link 클래스를 가진 a 태그가 핵심입니다.
     for a_tag in soup.select('a.da-article-link'):
         title = a_tag.get_text(strip=True)
-        if any(kw in title for kw in ["네이버", "N페이", "네페", "NPAY"]):
-            full_link = a_tag['href'] # 다모앙은 보통 절대경로
+        # 소스에 있는 "네이버페이 70원" 같은 제목을 잡습니다.
+        if any(kw in title for kw in ["네이버", "N페이", "네페"]):
+            post_url = a_tag['href'] # 이미 절대경로임
             
-            # 상세 페이지 접속 (뽐뿌 로직 이식)
-            res = await fetch(full_link, session)
-            try:
-                inner_soup = BeautifulSoup(res, "html.parser")
-                # 본문 내 모든 네이버 링크 추출
-                for link_tag in inner_soup.find_all("a", href=True):
-                    if "naver.com" in link_tag["href"]:
-                        campaign_urls.add(link_tag["href"])
-            except Exception as e:
-                print(f"다모앙 상세페이지 에러: {e}")
-                
-    added_count = len(campaign_urls) - initial_count
-    print(f"다모앙에서 수집된 URL 수: {added_count}")
-    print("다모앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+            # 상세 페이지 진입 (뽐뿌 로직)
+            res = await fetch(post_url, session)
+            inner_soup = BeautifulSoup(res, "html.parser")
+            
+            # 본문 내부 네이버 링크 수집 (campaign_urls.add)
+            for link in inner_soup.find_all("a", href=True):
+                if "naver.com" in link["href"]:
+                    campaign_urls.add(link["href"])
+
+    print(f"다모앙 수집 결과: {len(campaign_urls) - initial_count}개")
 		
 async def save_naver_campaign_urls(session_db):
     urls = [
