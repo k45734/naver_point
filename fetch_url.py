@@ -63,7 +63,7 @@ async def process_ppomppu_url(url, soup, session):
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 	
 # 1. 클리앙 수집 로직 (뽐뿌 스타일)
-async def process_clien_url(url, soup, session, session_db):
+async def process_clien_url(url, soup, session):
     print("클리앙 전용 카테고리 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     initial_count = len(campaign_urls)
     base_url = "https://www.clien.net"
@@ -104,7 +104,7 @@ async def process_clien_url(url, soup, session, session_db):
 
 
 # 다모앙 전용 (보내주신 html 소스 69656번 글 완벽 타격)
-async def process_damoang_url(url, soup, session, session_db):
+async def process_damoang_url(url, soup, session):
     print("다모앙 URL 수집 시작")
     initial_count = len(campaign_urls)
     
