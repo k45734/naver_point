@@ -64,7 +64,7 @@ async def process_ppomppu_url(url, soup, session):
 
 async def process_clien_url(url, session, session_db): # session_db 추가
     print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    html = await fetch_url(url, session)
+    html = await fetch_page(url, session)
     if not html:
         return
     
@@ -89,7 +89,7 @@ async def process_clien_url(url, session, session_db): # session_db 추가
 
 async def process_damoang_url(url, session, session_db): # session_db 추가
     print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    html = await fetch_url(url, session)
+    html = await fetch_page(url, session)
     if not html:
         return
     
