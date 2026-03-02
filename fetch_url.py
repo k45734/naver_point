@@ -62,56 +62,60 @@ async def process_ppomppu_url(url, soup, session):
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
-async def process_clien_url(url, soup, session): # session_db 추가
+async def process_clien_url(url, soup, session):
     initial_count = len(campaign_urls)
-    print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    
+    # 목록에서 제목 링크들 추출
     links = soup.select('a.list_subject')
     
     keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"]
-
     for link in links:
-        title_text = link.get_text(strip=True)
-        if any(kw in title_text for kw in keywords):
+        title = link.get_text(strip=True)
+        print(title)
+        if any(kw in title for kw in keywords):
             href = link.get('href')
+            print(href)
             if href:
-                full_link = "https://www.clien.net" + href if href.startswith('/') else href
-                # 여기서 session_db를 넘겨주어야 저장 로직이 작동합니다.
-                await process_page(full_link, session)
-                
-    print(f"클리앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
-
-
-
-async def process_damoang_url(url, soup, session): # session_db 추가
-    initial_count = len(campaign_urls)
-    print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+                full_url = urljoin("https://www.clien.net", href)
+                # 상세 페이지로 이동해서 네이버 링크를 긁어옴
+                await process_page(full_url, session)
     
+    added_count = len(campaign_urls) - initial_count
+    print(f"클리앙에서 수집된 URL 수: {added_count}")
+
+# 2. 다모앙 처리 (상세 페이지 진입형)
+async def process_damoang_url(url, soup, session):
+    initial_count = len(campaign_urls)
     links = soup.select('div.list-title a.na-subject')
     
     keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"]
-
     for link in links:
-        title_text = link.get_text(strip=True)
-        if any(kw in title_text for kw in keywords):
+        title = link.get_text(strip=True)
+        if any(kw in title for kw in keywords):
             href = link.get('href')
+            print(href)
             if href:
+                # 다모앙 상세 페이지로 이동
                 await process_page(href, session)
-            
-    print(f"다모앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
+                
+    added_count = len(campaign_urls) - initial_count
+    print(f"다모앙에서 수집된 URL 수: {added_count}")
 
+# 3. 상세 페이지 내에서 네이버 링크를 찾는 핵심 함수 (새로 추가/수정)
 async def process_page(url, session):
-    # 상세 페이지 내용을 읽어옴
-    html = await fetch(url, session)
-    if not html: return
+    # 상세 페이지 HTML 가져오기
+    response_text = await fetch(url, session)
+    if not response_text:
+        return
     
-    soup = BeautifulSoup(html, 'html.parser')
-    # 상세 페이지 내부의 모든 a 태그 중 네이버 페이 적립 링크 추출
-    # 예: "https://ofw.ad.naver.com/..." 또는 "https://campaign2-api.naver.com/..."
-    naver_links = soup.find_all('a', href=re.compile(r'naver\.com'))
-    
-    for n_link in naver_links:
-        campaign_urls.add(n_link['href'])
+    detail_soup = BeautifulSoup(response_text, 'html.parser')
+    # 본문 내에 숨겨진 모든 네이버 관련 링크 추출
+    # campaign2, ofw.ad, adcr 등 모든 네이버 도메인 타격
+    all_links = detail_soup.find_all('a', href=True)
+    for a in all_links:
+        href = a['href']
+        if "naver.com" in href:
+            # 중복 제거를 위해 set(campaign_urls)에 추가
+            campaign_urls.add(href)
 		
 async def save_naver_campaign_urls(session_db):
     urls = [
