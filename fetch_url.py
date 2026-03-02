@@ -37,35 +37,6 @@ async def process_url(url, session, process_func):
     soup = BeautifulSoup(response, "html.parser")
     await process_func(url, soup, session)
 
-
-async def process_clien_url(url, soup, session):
-    print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    initial_count = len(campaign_urls)
-    list_subject_links = soup.select('a.list_subject')
-    naver_links = []
-    for span in list_subject_links:
-        a_tag = span.select_one(':-soup-contains("네이버")')
-        if a_tag:
-            naver_links.append(span['href'])
-
-    for link in naver_links:
-        full_link = urljoin(url, link)
-        res = await fetch(full_link, session)
-        try:
-            inner_soup = BeautifulSoup(res, "html.parser")
-        except Exception as e:
-            print(f"{full_link} - {e}")
-            continue
-        for a_tag in inner_soup.find_all("a", href=True):
-            if a_tag["href"].startswith("https://campaign2.naver.com") or a_tag["href"].startswith(
-                    "https://ofw.adison.co"):
-                if len(a_tag["href"]) > 40:
-                    campaign_urls.add(a_tag["href"])
-    added_count = len(campaign_urls) - initial_count
-    print(f"클리앙에서 수집된 URL 수: {added_count}")
-    print("클리앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-
-
 async def process_ppomppu_url(url, soup, session):
     print("뽐뿌 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
     initial_count = len(campaign_urls)
@@ -91,45 +62,63 @@ async def process_ppomppu_url(url, soup, session):
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
     print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
+async def fetch_clien_urls(session_db):
+    print("클리앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+    base_url = "https://www.clien.net/service/board/jirum"
+    html = await fetch_url(base_url)
+    if not html:
+        return
 
-async def process_damoang_url(url, soup, session):
-    print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-    initial_count = len(campaign_urls)
+    soup = BeautifulSoup(html, 'html.parser')
+    # 클리앙 게시글 제목 링크 추출 (언더바 주의)
+    links = soup.select('a.list_subject')
     
-    # 1. 'bo_list' ID 대신 'list-item' 클래스를 가진 모든 게시글 링크 탐색
-    # 다모앙 게시판의 각 항목은 div.list-item 구조임
-    items = soup.select('div.list-title a.na-subject')
-    
-    naver_links = []
-    for item in items:
-        # 텍스트 추출 시 내부 span 태그의 텍스트까지 모두 포함
-        item_text = item.get_text(strip=True)
-        link = item.get('href')
+    new_urls_count = 0
+    keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"] # 필터링 키워드 확장
+
+    for link in links:
+        # 1. 제목 텍스트 추출 및 공백 제거
+        title_text = link.get_text(strip=True)
         
-        # '네이버' 키워드가 제목에 포함된 경우만 수집
-        if link and '네이버' in item_text:
-            # 상대 경로일 경우를 대비해 절대 경로로 변환
-            full_link = urljoin(url, link)
-            naver_links.append(full_link)
+        # 2. 키워드 포함 여부 확인 (기존 soup-contains 대체)
+        if any(kw in title_text for kw in keywords):
+            href = link.get('href')
+            if href:
+                full_url = "https://www.clien.net" + href if href.startswith('/') else href
+                # 상세 페이지에서 실제 네이버 링크 추출 로직 실행
+                await process_page(full_url, session_db)
+                new_urls_count += 1
+                
+    print(f"클리앙에서 수집된 URL 수: {new_urls_count}")
+    print("클리앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
-    # 2. 수집된 게시글로 들어가서 실제 네이버 페이 링크 추출
-    for link in naver_links:
-        try:
-            res = await fetch(link, session)
-            inner_soup = BeautifulSoup(res, "html.parser")
+
+async def fetch_damoang_urls(session_db):
+    print("다모앙 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+    base_url = "https://damoang.net/economy"
+    html = await fetch_url(base_url)
+    if not html:
+        return
+
+    soup = BeautifulSoup(html, 'html.parser')
+    # 다모앙 게시글 제목 링크 추출 (하이픈 및 na-subject 클래스)
+    links = soup.select('div.list-title a.na-subject')
+    
+    new_urls_count = 0
+    keywords = ["네이버", "N페이", "네페", "NPAY", "포인트"]
+
+    for link in links:
+        title_text = link.get_text(strip=True)
+        
+        # 키워드 필터링
+        if any(kw in title_text for kw in keywords):
+            href = link.get('href')
+            if href:
+                # 다모앙은 이미 절대경로로 나오는 경우가 많으나 체크 필요
+                await process_page(href, session_db)
+                new_urls_count += 1
             
-            # 본문 내의 모든 a 태그 중 네이버 캠페인 주소 탐색
-            for a_tag in inner_soup.find_all("a", href=True):
-                href = a_tag["href"]
-                if "campaign2.naver.com" in href or "ofw.adison.co" in href:
-                    if len(href) > 40:
-                        campaign_urls.add(href)
-        except Exception as e:
-            print(f"다모앙 상세 페이지 분석 중 오류: {link} - {e}")
-            continue
-
-    added_count = len(campaign_urls) - initial_count
-    print(f"다모앙에서 수집된 URL 수: {added_count}")
+    print(f"다모앙에서 수집된 URL 수: {new_urls_count}")
     print("다모앙 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
 
 
