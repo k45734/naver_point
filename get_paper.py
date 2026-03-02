@@ -134,25 +134,45 @@ async def process_account(nid, npw, session_db, tt=None, tci=None):
     nid = nid.strip()
     npw = npw.strip()
     print(f"{nid} - 네이버 폐지 줍기 시작 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
+    
+    # 1. 캠페인 URL 가져오기
     campaign_links = await fetch_url.fetch_naver_campaign_urls(session_db, nid)
+    points = 0  # 획득 포인트를 저장할 변수 초기화
+
+    # 2. 처리할 링크가 있을 경우에만 브라우저 실행
     if campaign_links:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
             file_path = f"{nid}.json"
+            
+            # 세션 로드 로직
             if os.path.exists(file_path):
                 context = await browser.new_context(storage_state=file_path, user_agent=get_ua())
             else:
                 user = session_db.query(User).filter_by(user_id=nid).first()
                 storage_state = user.storage_state if user else None
                 context = await browser.new_context(storage_state=storage_state, user_agent=get_ua())
+            
             page = await context.new_page()
             login = await naver_login(page, nid, npw, tt, tci)
+            
             if login:
+                # 포인트 합산 및 링크 처리
                 points = await process_campaign_links(page, campaign_links, session_db, nid)
-                await send_telegram_message_if_needed(tt, tci, nid, campaign_links, points)
+                
+                # 로그인 세션 갱신 및 저장
                 storage_state = await context.storage_state()
                 session_db.merge(User(user_id=nid, storage_state=storage_state, updated_at=datetime.now()))
+            
             await context.close()
+            await browser.close()
+    else:
+        print(f"{nid} - 새로 처리할 캠페인 링크가 없습니다.")
+
+    # 3. 텔레그램 알림 발송 (if 블록 밖으로 배치하여 링크가 0개일 때도 작동하게 함)
+    # 이제 NO_PAPER_ALARM=True 설정 시 "폐지가 없습니다" 메시지가 정상 발송됩니다.
+    await send_telegram_message_if_needed(tt, tci, nid, campaign_links, points)
+
     print(f"{nid} - 네이버 폐지 줍기 완료 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
 
 
