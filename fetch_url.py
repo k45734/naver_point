@@ -26,10 +26,27 @@ def get_ua():
     return random.choice(uastrings)
 
 
-async def fetch(url, session):
-    headers = {'User-Agent': get_ua()}
-    async with session.get(url, headers=headers) as response:
-        return await response.text(errors="ignore")
+# [수정] 기존 fetch 함수를 cloudscraper 기반으로 변경
+async def fetch(url, session=None):
+    # Cloudflare 우회를 위한 스크래퍼 생성
+    scraper = cloudscraper.create_scraper(
+        browser={
+            'browser': 'chrome',
+            'platform': 'windows',
+            'mobile': False
+        }
+    )
+    try:
+        # 이 한 줄이 핵심입니다. 차단 장벽을 뚫고 HTML을 가져옵니다.
+        response = scraper.get(url, timeout=10)
+        if response.status_code == 200:
+            return response.text
+        else:
+            print(f"접속 실패 (상태코드: {response.status_code}): {url}")
+            return None
+    except Exception as e:
+        print(f"접속 에러 ({url}): {e}")
+        return None)
 
 
 async def process_url(url, session, process_func):
