@@ -51,9 +51,9 @@ async def naver_login(page, nid, npw, tt, tci):
         await page.wait_for_selector('a:has-text("로그아웃")', timeout=15000)
         return True
     except Exception as e:
-        # 실패 시 현재 화면 스크린샷 저장 (Artifacts로 확인 가능)
-        await page.screenshot(path="login_failed.png")
-        print(f"{nid} - 로그인 실패. 스크린샷을 확인하세요.")
+        # 파일명을 고정하거나 변수를 활용해 저장
+        await page.screenshot(path="login_failed.png", full_page=True)
+        print(f"{nid} - 로그인 실패. 스크린샷을 저장했습니다.")
         return False
 
 
