@@ -77,7 +77,7 @@ async def process_clien_url(url, soup, session): # session_db 추가
             if href:
                 full_link = "https://www.clien.net" + href if href.startswith('/') else href
                 # 여기서 session_db를 넘겨주어야 저장 로직이 작동합니다.
-                await fetch(full_link, session)
+                await process_page(full_link, session)
                 
     print(f"클리앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
 
@@ -96,11 +96,23 @@ async def process_damoang_url(url, soup, session): # session_db 추가
         if any(kw in title_text for kw in keywords):
             href = link.get('href')
             if href:
-                await fetch(full_link, session)
+                await process_page(href, session)
             
     print(f"다모앙에서 수집된 URL 수: {len(campaign_urls) - initial_count}")
 
-
+async def process_page(url, session):
+    # 상세 페이지 내용을 읽어옴
+    html = await fetch(url, session)
+    if not html: return
+    
+    soup = BeautifulSoup(html, 'html.parser')
+    # 상세 페이지 내부의 모든 a 태그 중 네이버 페이 적립 링크 추출
+    # 예: "https://ofw.ad.naver.com/..." 또는 "https://campaign2-api.naver.com/..."
+    naver_links = soup.find_all('a', href=re.compile(r'naver\.com'))
+    
+    for n_link in naver_links:
+        campaign_urls.add(n_link['href'])
+		
 async def save_naver_campaign_urls(session_db):
     urls = [
         ("https://www.clien.net/service/board/jirum", process_clien_url),
