@@ -1,0 +1,47 @@
+name: Naver Paper Scraper
+
+on:
+  schedule:
+    # UTC 기준 00:00, 12:00 (한국 시간 09:00, 21:00)
+    - cron: '0 */1 * * *'
+  workflow_dispatch: # 수동 실행 버튼 활성화
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    # 권한 설정: DB 파일을 다시 push하기 위해 필요함
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy
+          playwright install chromium --with-deps
+
+      - name: Run Scraper
+        env:
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_PW: ${{ secrets.NAVER_PW }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
+        run: python get_paper.py
+
+      - name: Commit and Push changes
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          # urls.db 파일이 생성되거나 업데이트되면 push
+          git add urls.db
+          # 변경사항이 있을 때만 커밋
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update database: $(date)" && git push)
