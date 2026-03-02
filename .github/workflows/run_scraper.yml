@@ -2,14 +2,13 @@ name: Naver Paper Scraper
 
 on:
   schedule:
-    # UTC 기준 00:00, 12:00 (한국 시간 09:00, 21:00)
-    - cron: '0 */1 * * *'
-  workflow_dispatch: # 수동 실행 버튼 활성화
+    # 실행 주기를 3시간 간격으로 완화 (하루 8번) - 필요에 따라 조정하세요.
+    - cron: '0 */3 * * *'
+  workflow_dispatch: # 수동 실행 버튼
 
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # 권한 설정: DB 파일을 다시 push하기 위해 필요함
     permissions:
       contents: write
 
@@ -21,12 +20,33 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
+          # pip 의존성 캐싱 활성화
+          cache: 'pip'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper
-          playwright install chromium --with-deps
+
+      # [핵심] Playwright 브라우저 캐싱 설정
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      # 캐시가 없울 때만 브라우저 설치 (시간 단축의 핵심)
+      - name: Install Playwright Browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: playwright install chromium --with-deps
+
+      # 캐시가 있더라도 시스템 의존성(deps)은 필요할 수 있으므로 가볍게 설치
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: playwright install-deps chromium
 
       - name: Run Scraper
         env:
@@ -37,19 +57,19 @@ jobs:
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
         run: python get_paper.py
 
-      # 추가: 로그인 실패 스크린샷 업로드 (실패 여부와 상관없이 항상 실행)
       - name: Upload Login Error Screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: login-error-screenshots
-          path: "*.png" # 모든 png 파일을 업로드
-          retention-days: 5 # 5일간 보관
+          path: "*.png"
+          retention-days: 3 # 보관 기간을 3일로 단축 (용량 관리)
 
       - name: Commit and Push changes
-        if: success() # 성공했을 때만 DB 업데이트
+        if: success()
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add urls.db
+          # 변경사항이 있을 때만 커밋
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update database" && git push)
