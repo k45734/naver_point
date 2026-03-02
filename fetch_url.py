@@ -46,7 +46,7 @@ async def fetch(url, session=None):
             return None
     except Exception as e:
         print(f"접속 에러 ({url}): {e}")
-        return None)
+        return None
 
 
 async def process_url(url, session, process_func):
