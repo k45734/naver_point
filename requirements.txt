@@ -1,0 +1,8 @@
+playwright
+aiohttp
+pytz
+beautifulsoup4
+python-dotenv
+python-telegram-bot
+sqlalchemy
+cloudscraper
