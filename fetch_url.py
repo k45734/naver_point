@@ -149,72 +149,91 @@ async def process_clien_url(url, soup, session):
     added = len(campaign_urls) - initial_count
     print(f"클리앙 수집 완료: +{added}개")
 
+
 async def process_damoang_url(url, soup, session, session_db=None):
-    print(f"\n--- 다모앙 실전 분석 시작 (최신 JSON 추출 방식) ---")
+    print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
     initial_count = len(campaign_urls)
     
-    # [핵심] 클라우드플레어 우회용 스크래퍼 생성
+    # 1. Cloudflare 우회를 위한 스크래퍼 생성
     scraper = cloudscraper.create_scraper()
     
-    # 1. HTML 전체 텍스트에서 게시글 데이터가 포함된 스크립트 영역 추출
-    # 현재 다모앙은 [{author: "...", title: "..."}] 형태의 배열을 소스에 직접 포함함
-    html_text = str(soup)
-    
-    # 정규식으로 게시글 목록 객체 패턴 탐색
-    # author, author_id, id, title 등이 포함된 객체 배열을 찾습니다.
-    pattern = r'\[\s*{\s*author:\s*".*?"\s*,\s*author_id:.*?}\s*\]'
-    match = re.search(pattern, html_text, re.DOTALL)
-    
-    if not match:
-        print("목록에서 데이터를 추출하지 못했습니다. (사이트 구조 변경 가능성)")
-        return
-
-    raw_data = match.group(0)
-    
-    # 2. 개별 게시글의 id와 title, 그리고 직접 포함된 링크(link1, link2) 추출
-    # 상세 페이지를 일일이 들어가지 않아도 link1, link2에 네이버 페이 주소가 있는 경우가 많습니다.
-    # 예: id:69875, title:"...", link1:"https://naver.me/..."
-    entry_pattern = r'\{id:(\d+),.*?link1:"(.*?)"\s*,\s*link2:"(.*?)"\s*,\s*title:"(.*?)"'
-    entries = re.findall(entry_pattern, raw_data)
-    
-    print(f"목록에서 찾은 데이터 항목: {len(entries)}개")
-
-    for post_id, link1, link2, title in entries:
-        full_text = title.strip()
-        
-        # 키워드 필터링 (네이버, N페이 등 관련글인지 확인)
-        is_target = any(kw in full_text for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"])
-        
-        if is_target:
-            print(f"[매칭 확인] 분석 중: {full_text[:20]}...")
+    try:
+        # soup 객체가 전달되지만, 최신 SvelteKit 데이터는 스크립트 내에 존재하므로 
+        # scraper를 통해 원본 텍스트를 직접 가져오는 것이 가장 정확합니다.
+        # (만약 외부에서 전달된 soup의 string을 사용하려면 str(soup)을 활용)
+        response = scraper.get(url, timeout=15)
+        if response.status_code != 200:
+            print(f"❌ 다모앙 접속 실패 (Status: {response.status_code})")
+            return
             
-            # 방법 A: 목록 데이터에 이미 포함된 link1, link2에서 네이버 링크 확인 (속도 최적화)
-            found_in_list = False
-            for direct_link in [link1, link2]:
-                if direct_link and "naver.com" in direct_link:
-                    campaign_urls.add(direct_link)
-                    found_in_list = True
-            
-            if found_in_list:
-                print(f"   => 목록 데이터에서 네이버 링크 즉시 수집 완료!")
-                continue # 상세 페이지 방문 생략 가능
+        html_text = response.text
 
-            # 방법 B: 목록에 링크가 없는 경우 상세 페이지 진입 (기존 로직 유지)
-            post_url = f"https://damoang.net/economy/{post_id}"
-            try:
-                res = scraper.get(post_url, timeout=10)
-                if res.status_code == 200:
-                    inner_soup = BeautifulSoup(res.text, "html.parser")
-                    found_links = 0
-                    for link in inner_soup.find_all("a", href=True):
-                        href = link["href"]
-                        if "naver.com" in href:
-                            campaign_urls.add(href)
-                            found_links += 1
-                    if found_links > 0:
-                        print(f"   => 상세페이지에서 네이버 링크 {found_links}개 수집 완료!")
-            except Exception as e:
-                print(f"   => 상세페이지 접속 실패: {e}")
+        # 2. 게시글 데이터 덩어리(JS 객체 배열) 추출
+        list_match = re.search(r'\[\s*\{author:.*?,id:\d+,.*?\}\s*\]', html_text, re.DOTALL)
+        
+        if not list_match:
+            print("❌ 게시글 데이터를 찾을 수 없습니다. (구조 변경 가능성)")
+            return
+
+        raw_data = list_match.group(0)
+        
+        # 3. 개별 게시글 객체 파싱 (id, title, link1, link2 추출)
+        post_pattern = re.compile(
+            r'\{'
+            r'.*?id:(?P<id>\d+)'
+            r'.*?link1:[\'"](?P<link1>.*?)[\'"]'
+            r'.*?link2:[\'"](?P<link2>.*?)[\'"]'
+            r'.*?title:[\'"](?P<title>.*?)[\'"]'
+            r'.*?\}', re.DOTALL
+        )
+        
+        matches = list(post_pattern.finditer(raw_data))
+        print(f"✅ 총 {len(matches)}개의 게시글 후보를 발견했습니다.")
+
+        for match in matches:
+            p_id = match.group('id')
+            p_title = match.group('title')
+            p_link1 = match.group('link1')
+            p_link2 = match.group('link2')
+            
+            # 키워드 필터링
+            target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
+            if any(kw in p_title for kw in target_keywords):
+                print(f"🔍 [매칭 확인] {p_title[:20]}...")
+                
+                # A. 목록 데이터(link1, link2)에서 즉시 추출
+                found_direct = False
+                for lk in [p_link1, p_link2]:
+                    if lk and "naver.com" in lk:
+                        # 무의미한 메인 링크 제외 필터링 (필요시 추가)
+                        if any(x in lk for x in ["click-point", "pincrux", "bridge", "gift"]):
+                            campaign_urls.add(lk)
+                            found_direct = True
+                
+                if found_direct:
+                    print(f"   => 🎯 목록 데이터에서 즉시 수집 완료")
+                    continue
+
+                # B. 목록에 없을 경우 상세 페이지 분석
+                post_url = f"https://damoang.net/economy/{p_id}"
+                try:
+                    # 비동기 루프 내에서 동기 scraper를 호출하므로 타임아웃을 짧게 잡습니다.
+                    res = scraper.get(post_url, timeout=10)
+                    if res.status_code == 200:
+                        inner_soup = BeautifulSoup(res.text, "html.parser")
+                        f_count = 0
+                        for a in inner_soup.find_all("a", href=True):
+                            href = a["href"]
+                            if "naver.com" in href:
+                                campaign_urls.add(href)
+                                f_count += 1
+                        if f_count > 0:
+                            print(f"   => 상세페이지에서 {f_count}개 수집 완료")
+                except Exception as e:
+                    print(f"   => 상세페이지 접속 실패: {e}")
+
+    except Exception as e:
+        print(f"❌ 다모앙 분석 중 오류 발생: {e}")
 
     added = len(campaign_urls) - initial_count
     print(f"다모앙 최종 수집 완료: +{added}개")
