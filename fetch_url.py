@@ -1,4 +1,4 @@
-import asyncio,re,cloudscraper
+import asyncio,re,cloudscraper,json
 import pytz
 import random
 from aiohttp import ClientSession
@@ -6,7 +6,6 @@ from urllib.parse import urljoin
 from models import UrlVisit, CampaignUrl
 from bs4 import BeautifulSoup
 from datetime import datetime
-
 campaign_urls = set()
 seoul_tz = pytz.timezone('Asia/Seoul')
 
@@ -151,30 +150,58 @@ async def process_clien_url(url, soup, session):
     print(f"클리앙 수집 완료: +{added}개")
 
 async def process_damoang_url(url, soup, session, session_db=None):
-    print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
+    print(f"\n--- 다모앙 실전 분석 시작 (최신 JSON 추출 방식) ---")
     initial_count = len(campaign_urls)
     
     # [핵심] 클라우드플레어 우회용 스크래퍼 생성
     scraper = cloudscraper.create_scraper()
     
-    # 1. 목록 탐색 (로컬 테스트에서 검증된 select 방식)
-    items = soup.select('a[data-testid="article-title-in-list"]')
-    print(f"목록에서 찾은 게시글 후보: {len(items)}개")
+    # 1. HTML 전체 텍스트에서 게시글 데이터가 포함된 스크립트 영역 추출
+    # 현재 다모앙은 [{author: "...", title: "..."}] 형태의 배열을 소스에 직접 포함함
+    html_text = str(soup)
     
-    for a_tag in items:
-        attr_title = a_tag.get('title', '').strip()
-        text_content = a_tag.get_text().replace('\n', '').strip()
-        full_text = attr_title if attr_title else text_content
+    # 정규식으로 게시글 목록 객체 패턴 탐색
+    # author, author_id, id, title 등이 포함된 객체 배열을 찾습니다.
+    pattern = r'\[\s*{\s*author:\s*".*?"\s*,\s*author_id:.*?}\s*\]'
+    match = re.search(pattern, html_text, re.DOTALL)
+    
+    if not match:
+        print("목록에서 데이터를 추출하지 못했습니다. (사이트 구조 변경 가능성)")
+        return
+
+    raw_data = match.group(0)
+    
+    # 2. 개별 게시글의 id와 title, 그리고 직접 포함된 링크(link1, link2) 추출
+    # 상세 페이지를 일일이 들어가지 않아도 link1, link2에 네이버 페이 주소가 있는 경우가 많습니다.
+    # 예: id:69875, title:"...", link1:"https://naver.me/..."
+    entry_pattern = r'\{id:(\d+),.*?link1:"(.*?)"\s*,\s*link2:"(.*?)"\s*,\s*title:"(.*?)"'
+    entries = re.findall(entry_pattern, raw_data)
+    
+    print(f"목록에서 찾은 데이터 항목: {len(entries)}개")
+
+    for post_id, link1, link2, title in entries:
+        full_text = title.strip()
         
-        # 키워드 필터링
-        if any(kw in full_text for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"]):
-            post_url = urljoin("https://damoang.net", a_tag['href'])
-            print(f"[매칭 확인] 상세페이지 진입: {full_text[:20]}...")
+        # 키워드 필터링 (네이버, N페이 등 관련글인지 확인)
+        is_target = any(kw in full_text for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"])
+        
+        if is_target:
+            print(f"[매칭 확인] 분석 중: {full_text[:20]}...")
             
-            # 2. 상세 페이지 우회 접속
+            # 방법 A: 목록 데이터에 이미 포함된 link1, link2에서 네이버 링크 확인 (속도 최적화)
+            found_in_list = False
+            for direct_link in [link1, link2]:
+                if direct_link and "naver.com" in direct_link:
+                    campaign_urls.add(direct_link)
+                    found_in_list = True
+            
+            if found_in_list:
+                print(f"   => 목록 데이터에서 네이버 링크 즉시 수집 완료!")
+                continue # 상세 페이지 방문 생략 가능
+
+            # 방법 B: 목록에 링크가 없는 경우 상세 페이지 진입 (기존 로직 유지)
+            post_url = f"https://damoang.net/economy/{post_id}"
             try:
-                # cloudscraper는 동기 방식이므로 실전 환경에 따라 
-                # loop.run_in_executor 등을 고려할 수 있으나 우선 기본 get으로 처리
                 res = scraper.get(post_url, timeout=10)
                 if res.status_code == 200:
                     inner_soup = BeautifulSoup(res.text, "html.parser")
@@ -185,7 +212,7 @@ async def process_damoang_url(url, soup, session, session_db=None):
                             campaign_urls.add(href)
                             found_links += 1
                     if found_links > 0:
-                        print(f"   => 네이버 링크 {found_links}개 수집 완료!")
+                        print(f"   => 상세페이지에서 네이버 링크 {found_links}개 수집 완료!")
             except Exception as e:
                 print(f"   => 상세페이지 접속 실패: {e}")
 
