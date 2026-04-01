@@ -154,13 +154,10 @@ async def process_damoang_url(url, soup, session, session_db=None):
     print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
     initial_count = len(campaign_urls)
     
-    # 1. Cloudflare 우회를 위한 스크래퍼 생성
+    # Cloudflare 우회를 위해 scraper 사용
     scraper = cloudscraper.create_scraper()
     
     try:
-        # soup 객체가 전달되지만, 최신 SvelteKit 데이터는 스크립트 내에 존재하므로 
-        # scraper를 통해 원본 텍스트를 직접 가져오는 것이 가장 정확합니다.
-        # (만약 외부에서 전달된 soup의 string을 사용하려면 str(soup)을 활용)
         response = scraper.get(url, timeout=15)
         if response.status_code != 200:
             print(f"❌ 다모앙 접속 실패 (Status: {response.status_code})")
@@ -168,56 +165,48 @@ async def process_damoang_url(url, soup, session, session_db=None):
             
         html_text = response.text
 
-        # 2. 게시글 데이터 덩어리(JS 객체 배열) 추출
-        list_match = re.search(r'\[\s*\{author:.*?,id:\d+,.*?\}\s*\]', html_text, re.DOTALL)
-        
+        # 1. postsData 내의 posts 배열 추출
+        # 자바스크립트 객체 형태이므로 posts: [ ... ] 구조를 찾습니다.
+        list_match = re.search(r'posts:\s*(\[.*?\])\s*\}\s*,', html_text, re.DOTALL)
         if not list_match:
-            print("❌ 게시글 데이터를 찾을 수 없습니다. (구조 변경 가능성)")
+            # 패턴이 조금 다를 경우를 대비한 2차 시도
+            list_match = re.search(r'posts:\s*(\[.*?\])', html_text, re.DOTALL)
+
+        if not list_match:
+            print("❌ 게시글 데이터 블록을 찾을 수 없습니다.")
             return
 
-        raw_data = list_match.group(0)
+        raw_data = list_match.group(1)
+
+        # 2. 자바스크립트 전용 문법 보정 (void 0 -> null)
+        clean_data = raw_data.replace("void 0", "null")
         
-        # 3. 개별 게시글 객체 파싱 (id, title, link1, link2 추출)
+        # 3. 개별 게시글 객체 파싱 (정규식 사용)
+        # 키값에 따옴표가 없는 자바스크립트 구조에 최적화된 패턴
         post_pattern = re.compile(
             r'\{'
-            r'.*?id:(?P<id>\d+)'
-            r'.*?link1:[\'"](?P<link1>.*?)[\'"]'
-            r'.*?link2:[\'"](?P<link2>.*?)[\'"]'
-            r'.*?title:[\'"](?P<title>.*?)[\'"]'
+            r'id:(?P<id>\d+),'
+            r'title:"(?P<title>.*?)",'
             r'.*?\}', re.DOTALL
         )
         
-        matches = list(post_pattern.finditer(raw_data))
+        matches = list(post_pattern.finditer(clean_data))
         print(f"✅ 총 {len(matches)}개의 게시글 후보를 발견했습니다.")
 
+        target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
+        
         for match in matches:
             p_id = match.group('id')
             p_title = match.group('title')
-            p_link1 = match.group('link1')
-            p_link2 = match.group('link2')
             
             # 키워드 필터링
-            target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
             if any(kw in p_title for kw in target_keywords):
                 print(f"🔍 [매칭 확인] {p_title[:20]}...")
                 
-                # A. 목록 데이터(link1, link2)에서 즉시 추출
-                found_direct = False
-                for lk in [p_link1, p_link2]:
-                    if lk and "naver.com" in lk:
-                        # 무의미한 메인 링크 제외 필터링 (필요시 추가)
-                        if any(x in lk for x in ["click-point", "pincrux", "bridge", "gift"]):
-                            campaign_urls.add(lk)
-                            found_direct = True
-                
-                if found_direct:
-                    print(f"   => 🎯 목록 데이터에서 즉시 수집 완료")
-                    continue
-
-                # B. 목록에 없을 경우 상세 페이지 분석
+                # 다모앙은 목록에 네이버 링크가 직접 노출되지 않으므로 상세 페이지로 이동
                 post_url = f"https://damoang.net/economy/{p_id}"
                 try:
-                    # 비동기 루프 내에서 동기 scraper를 호출하므로 타임아웃을 짧게 잡습니다.
+                    # 상세 페이지 접속 및 내부 링크(naver.com) 추출
                     res = scraper.get(post_url, timeout=10)
                     if res.status_code == 200:
                         inner_soup = BeautifulSoup(res.text, "html.parser")
@@ -230,7 +219,7 @@ async def process_damoang_url(url, soup, session, session_db=None):
                         if f_count > 0:
                             print(f"   => 상세페이지에서 {f_count}개 수집 완료")
                 except Exception as e:
-                    print(f"   => 상세페이지 접속 실패: {e}")
+                    print(f"   => 상세페이지 접속 실패 ({p_id}): {e}")
 
     except Exception as e:
         print(f"❌ 다모앙 분석 중 오류 발생: {e}")
