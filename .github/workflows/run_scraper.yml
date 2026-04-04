@@ -71,13 +71,17 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
-          # urls.db와 생성된 모든 .json 세션 파일을 추가
-          git add urls.db *.json
+          # 현재 디렉토리의 파일 목록을 출력해 확인 (디버깅용)
+          ls -R
           
-          # 변경사항이 있을 때만 커밋 및 푸시
+          # 파일이 존재할 때만 git add 실행
+          [ -f urls.db ] && git add urls.db
+          ls *.json 1> /dev/null 2>&1 && git add *.json
+          
+          # 변경사항 확인 및 커밋
           if [ -n "$(git status --porcelain)" ]; then
             git commit -m "Update database and session files"
             git push
           else
-            echo "No changes to commit"
+            echo "No changes to commit. Skipping push."
           fi
