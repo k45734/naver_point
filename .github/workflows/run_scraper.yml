@@ -71,17 +71,16 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
-          # 현재 디렉토리의 파일 목록을 출력해 확인 (디버깅용)
-          ls -R
-          
-          # 파일이 존재할 때만 git add 실행
+          # 파일들을 스테이징 (내용이 같으면 아무 일도 일어나지 않음)
           [ -f urls.db ] && git add urls.db
-          ls *.json 1> /dev/null 2>&1 && git add *.json
+          # .json 파일이 하나라도 있으면 add (에러 방지를 위해 || true 추가)
+          ls *.json 1> /dev/null 2>&1 && git add *.json || true
           
-          # 변경사항 확인 및 커밋
+          # 변경사항이 있는지 확인하고 있으면 커밋
+          # 'git status --porcelain'이 비어있지 않으면 변경사항이 있다는 뜻
           if [ -n "$(git status --porcelain)" ]; then
             git commit -m "Update database and session files"
             git push
           else
-            echo "No changes to commit. Skipping push."
+            echo "변경사항이 없습니다. 푸시를 건너뜁니다."
           fi
