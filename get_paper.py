@@ -155,15 +155,31 @@ async def process_account(nid, npw, session_db, tt=None, tci=None):
             
             page = await context.new_page()
             login = await naver_login(page, nid, npw, tt, tci)
-            
+            # 1. 로그인 실패 시 처리
+            if not login:
+                error_msg = f"❌ {nid} - 로그인 실패! (캡차 발생 또는 비번 불일치)\n프로세스를 중단합니다."
+                print(error_msg)
+                if tt and tci:
+                    await send_telegram_message(tt, tci, error_msg)
+                
+                # 실패했을 때는 세션을 저장하지 않고 종료 (깨진 세션 방지)
+                await context.close()
+                await browser.close()
+                return  # 함수 종료
+
+            # 2. 로그인 성공 시 처리
             if login:
                 # 포인트 합산 및 링크 처리
                 points = await process_campaign_links(page, campaign_links, session_db, nid)
                 
-                # 로그인 세션 갱신 및 저장
+                # [중요] 로그인 성공 상태의 세션을 갱신 및 저장
                 storage_state = await context.storage_state()
                 session_db.merge(User(user_id=nid, storage_state=storage_state, updated_at=datetime.now()))
-            
+                
+                # 파일로도 저장 (ID.json)
+                await context.storage_state(path=f"{nid}.json")
+                print(f"{nid} - 세션 갱신 및 저장 완료.")
+
             await context.close()
             await browser.close()
     else:
