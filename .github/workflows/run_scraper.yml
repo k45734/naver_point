@@ -48,6 +48,10 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: playwright install-deps chromium
 
+      # 1. 가상 디스플레이(xvfb) 설치
+      - name: Install xvfb
+        run: sudo apt-get install -y xvfb
+
       - name: Run Scraper
         env:
           NAVER_ID: ${{ secrets.NAVER_ID }}
@@ -55,7 +59,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
-        run: python get_paper.py
+        run: xvfb-run --auto-servernum python get_paper.py
 
       - name: Upload Login Error Screenshot
         if: always()

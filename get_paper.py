@@ -143,7 +143,7 @@ async def process_account(nid, npw, session_db, tt=None, tci=None):
     # 2. 처리할 링크가 있을 경우에만 브라우저 실행
     if campaign_links:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=False)
+            browser = await playwright.chromium.launch(headless=False,args=["--disable-blink-features=AutomationControlled"])
             file_path = f"{nid}.json"
             
             # 세션 로드 로직
