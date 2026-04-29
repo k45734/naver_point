@@ -28,25 +28,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml
 
-      # [핵심] Playwright 브라우저 캐싱 설정
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        id: playwright-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # 캐시가 없울 때만 브라우저 설치 (시간 단축의 핵심)
       - name: Install Playwright Browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: playwright install chromium --with-deps
-
-      # 캐시가 있더라도 시스템 의존성(deps)은 필요할 수 있으므로 가볍게 설치
-      - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: playwright install-deps chromium
+        # 캐시 체크를 제거하고 항상 실행합니다. 
+        # 이미 설치되어 있다면 Playwright가 1~2초 만에 검사하고 넘어갑니다.
+        run: npx playwright install chromium --with-deps
 
       # 1. 가상 디스플레이(xvfb) 설치
       - name: Install xvfb
