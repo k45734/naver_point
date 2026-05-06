@@ -2,8 +2,9 @@ name: Naver Paper Scraper
 
 on:
   schedule:
+    # 실행 주기를 3시간 간격으로 완화 (하루 8번) - 필요에 따라 조정하세요.
     - cron: '0 */3 * * *'
-  workflow_dispatch:
+  workflow_dispatch: # 수동 실행 버튼
 
 jobs:
   scrape:
@@ -19,6 +20,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
+          # pip 의존성 캐싱 활성화
           cache: 'pip'
 
       - name: Install dependencies
@@ -26,12 +28,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml
 
-      - name: Install Playwright Browsers and Deps
-        run: |
-          python -m playwright install chromium --with-deps
+      - name: Install Playwright Browsers
+        # 캐시 체크를 제거하고 항상 실행합니다. 
+        # 이미 설치되어 있다면 Playwright가 1~2초 만에 검사하고 넘어갑니다.
+        run: npx playwright install chromium --with-deps
 
+      # 1. 가상 디스플레이(xvfb) 설치
       - name: Install xvfb
-        run: sudo apt-get install -y xvfb[cite: 1]
+        run: sudo apt-get install -y xvfb
 
       - name: Run Scraper
         env:
@@ -40,9 +44,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
-        # 아래와 같이 | 기호를 사용하면 줄바꿈과 따옴표 에러를 방지할 수 있습니다.
-        run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" python get_paper.py
+        run: xvfb-run --auto-servernum python get_paper.py
 
       - name: Upload Login Error Screenshot
         if: always()
@@ -50,7 +52,7 @@ jobs:
         with:
           name: login-error-screenshots
           path: "*.png"
-          retention-days: 3
+          retention-days: 3 # 보관 기간을 3일로 단축 (용량 관리)
 
       - name: Commit and Push changes
         if: success()
@@ -58,12 +60,15 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
+          # 1. 파일 스테이징
           [ -f urls.db ] && git add urls.db
           ls *.json 1> /dev/null 2>&1 && git add *.json || true
           
+          # 2. 변경사항 확인 후 커밋 및 푸시
+          # --quiet 옵션은 변경사항이 없으면 조용히 에러 코드만 반환합니다.
           if ! git diff --cached --exit-code --quiet; then
             git commit -m "Update database and session files"
             git push
           else
-            echo "No changes to commit."
-          fi[cite: 1]
+            echo "변경사항이 없습니다. 작업을 종료합니다."
+          fi
