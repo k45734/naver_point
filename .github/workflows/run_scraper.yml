@@ -2,9 +2,8 @@ name: Naver Paper Scraper
 
 on:
   schedule:
-    # 3시간 간격 실행 (0시, 3시, 6시...)
     - cron: '0 */3 * * *'
-  workflow_dispatch: # 수동 실행 버튼
+  workflow_dispatch:
 
 jobs:
   scrape:
@@ -27,13 +26,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml
 
-      # Playwright 브라우저 및 시스템 의존성(Deps) 설치
-      # 캐시를 사용하더라도 실행 환경의 라이브러리 유실을 방지하기 위해 통합 설치를 권장합니다.
       - name: Install Playwright Browsers and Deps
         run: |
+          # headless=False 실행을 위해 시스템 의존성(--with-deps) 설치가 필수입니다.
           python -m playwright install chromium --with-deps
 
-      # 1. 가상 디스플레이(xvfb) 설치
       - name: Install xvfb
         run: sudo apt-get install -y xvfb[cite: 1]
 
@@ -44,8 +41,8 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
-        # xvfb-run을 통해 헤드리스 환경에서도 브라우저가 정상 작동하도록 지원합니다.
-        run: xvfb-run --auto-servernum python get_paper.py[cite: 1]
+        # xvfb-run을 통해 가상 화면을 생성하여 headless=False 모드를 지원합니다.
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" python get_paper.py[cite: 1]
 
       - name: Upload Login Error Screenshot
         if: always()
@@ -61,14 +58,12 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
-          # 파일 스테이징: 데이터베이스와 세션 JSON 파일 포함[cite: 1]
           [ -f urls.db ] && git add urls.db
           ls *.json 1> /dev/null 2>&1 && git add *.json || true
           
-          # 변경사항이 있을 때만 커밋 및 푸시[cite: 1]
           if ! git diff --cached --exit-code --quiet; then
             git commit -m "Update database and session files"
             git push
           else
-            echo "변경사항이 없습니다. 작업을 종료합니다."
-          fi
+            echo "No changes to commit."
+          fi[cite: 1]
