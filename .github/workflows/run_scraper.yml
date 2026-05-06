@@ -1,9 +1,9 @@
 name: Naver Paper Scraper
 
 on:
-  workflow_dispatch:
   schedule:
     - cron: '0 */3 * * *'
+  workflow_dispatch:
 
 jobs:
   scrape:
@@ -28,7 +28,6 @@ jobs:
 
       - name: Install Playwright Browsers and Deps
         run: |
-          # headless=False 실행을 위해 시스템 의존성(--with-deps) 설치가 필수입니다.
           python -m playwright install chromium --with-deps
 
       - name: Install xvfb
@@ -41,7 +40,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
-        # xvfb-run을 통해 가상 화면을 생성하여 headless=False 모드를 지원합니다.
+        # xvfb-run을 한 줄로 정확히 작성해야 합니다.
         run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" python get_paper.py[cite: 1]
 
       - name: Upload Login Error Screenshot
