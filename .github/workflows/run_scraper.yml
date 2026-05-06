@@ -2,7 +2,7 @@ name: Naver Paper Scraper
 
 on:
   schedule:
-    # 실행 주기를 3시간 간격으로 완화 (하루 8번) - 필요에 따라 조정하세요.
+    # 3시간 간격 실행 (0시, 3시, 6시...)
     - cron: '0 */3 * * *'
   workflow_dispatch: # 수동 실행 버튼
 
@@ -20,7 +20,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
-          # pip 의존성 캐싱 활성화
           cache: 'pip'
 
       - name: Install dependencies
@@ -28,29 +27,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml
 
-      # [핵심] Playwright 브라우저 캐싱 설정
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        id: playwright-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # 캐시가 없울 때만 브라우저 설치 (시간 단축의 핵심)
-      - name: Install Playwright Browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: playwright install chromium --with-deps
-
-      # 캐시가 있더라도 시스템 의존성(deps)은 필요할 수 있으므로 가볍게 설치
-      - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: playwright install-deps chromium
+      # Playwright 브라우저 및 시스템 의존성(Deps) 설치
+      # 캐시를 사용하더라도 실행 환경의 라이브러리 유실을 방지하기 위해 통합 설치를 권장합니다.
+      - name: Install Playwright Browsers and Deps
+        run: |
+          python -m playwright install chromium --with-deps
 
       # 1. 가상 디스플레이(xvfb) 설치
       - name: Install xvfb
-        run: sudo apt-get install -y xvfb
+        run: sudo apt-get install -y xvfb[cite: 1]
 
       - name: Run Scraper
         env:
@@ -59,7 +44,8 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NO_PAPER_ALARM: ${{ secrets.NO_PAPER_ALARM }}
-        run: xvfb-run --auto-servernum python get_paper.py
+        # xvfb-run을 통해 헤드리스 환경에서도 브라우저가 정상 작동하도록 지원합니다.
+        run: xvfb-run --auto-servernum python get_paper.py[cite: 1]
 
       - name: Upload Login Error Screenshot
         if: always()
@@ -67,7 +53,7 @@ jobs:
         with:
           name: login-error-screenshots
           path: "*.png"
-          retention-days: 3 # 보관 기간을 3일로 단축 (용량 관리)
+          retention-days: 3
 
       - name: Commit and Push changes
         if: success()
@@ -75,12 +61,11 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
-          # 1. 파일 스테이징
+          # 파일 스테이징: 데이터베이스와 세션 JSON 파일 포함[cite: 1]
           [ -f urls.db ] && git add urls.db
           ls *.json 1> /dev/null 2>&1 && git add *.json || true
           
-          # 2. 변경사항 확인 후 커밋 및 푸시
-          # --quiet 옵션은 변경사항이 없으면 조용히 에러 코드만 반환합니다.
+          # 변경사항이 있을 때만 커밋 및 푸시[cite: 1]
           if ! git diff --cached --exit-code --quiet; then
             git commit -m "Update database and session files"
             git push
