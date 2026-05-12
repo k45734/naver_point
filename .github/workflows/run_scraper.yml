@@ -5,6 +5,10 @@ on:
     # 실행 주기를 3시간 간격으로 완화 (하루 8번) - 필요에 따라 조정하세요.
     - cron: '0 */3 * * *'
   workflow_dispatch: # 수동 실행 버튼
+  
+# 전역 환경 변수에 Node.js 24 강제 사용 옵션 추가
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   scrape:
