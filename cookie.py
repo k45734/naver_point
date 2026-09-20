@@ -18,7 +18,7 @@ async def save_naver_session(nid):
  
             # 3. 사용자가 직접 로그인하고 캡차를 풀 시간을 줍니다.
             # 로그인 완료 후 메인 페이지로 리다이렉트될 때까지 기다리는 로직을 넣으면 더 좋습니다.
-            await asyncio.sleep(60)
+            await asyncio.sleep(120)
  
             # 4. 로그인된 상태(쿠키 + 로컬 스토리지)를 JSON으로 저장
             # 파일명을 '아이디.json'으로 저장하면 기존 get_paper.py 로직과 호환됩니다.
