@@ -1,1 +1,169 @@
-{"cookies": [{"name": "NAC", "value": "KP9OBURB7LVX", "domain": ".naver.com", "path": "/", "expires": 1828921870.615887, "httpOnly": false, "secure": true, "sameSite": "None"}, {"name": "NACT", "value": "1", "domain": ".naver.com", "path": "/", "expires": 1794448270.617153, "httpOnly": false, "secure": false, "sameSite": "Lax"}, {"name": "SRT30", "value": "1794361876", "domain": ".naver.com", "path": "/", "expires": 1794363725.883313, "httpOnly": false, "secure": true, "sameSite": "None"}, {"name": "SRT5", "value": "1794361876", "domain": ".naver.com", "path": "/", "expires": 1794362225.883391, "httpOnly": false, "secure": true, "sameSite": "None"}, {"name": "NNB", "value": "N4JLIDAUZLZWU", "domain": ".naver.com", "path": "/", "expires": 1828921925.883168, "httpOnly": false, "secure": true, "sameSite": "None"}, {"name": "nid_slevel", "value": "-1", "domain": ".nid.naver.com", "path": "/", "expires": 1825897924, "httpOnly": false, "secure": false, "sameSite": "Lax"}, {"name": "NID_JST", "value": "1zpD7DG0j6DEtl93TIZdjXCeHfEAJxb975T+5lJj77NiR6NSnogS2Nuuks/8NDrizqPCLedfB2X15nzafdmNrCP8UIG0lMlyqRNpijfwXk4+3iA8D3GLFLYCTMk3qjflxtkyEs+l1l9nfkbIaXIIifXwZKFNYelbeAXLK5d0X/o=", "domain": ".nid.naver.com", "path": "/", "expires": 1811641925.766151, "httpOnly": true, "secure": true, "sameSite": "Lax"}, {"name": "BUC", "value": "gKnD2DQ8UmzLX5NIx33FxTlR9u5WJeZsBtemmGJbGDg=", "domain": ".naver.com", "path": "/", "expires": 1828921925.883464, "httpOnly": true, "secure": true, "sameSite": "None"}, {"name": "nid_inf", "value": "-1593498266", "domain": ".naver.com", "path": "/", "expires": 1796953933.353839, "httpOnly": false, "secure": false, "sameSite": "Lax"}, {"name": "NID_AUT", "value": "33tq7NLPvvMLD6ZDJYlwcd7hyMlosEnm2vBvyqqpUxfQ4a67R/llxlR6XTz9xaq5", "domain": ".naver.com", "path": "/", "expires": 1828921933.35396, "httpOnly": true, "secure": true, "sameSite": "Lax"}, {"name": "NID_SES", "value": "AAABu3qEp1UcrDj9aOwCpCVtQ8aBop5ZSme2kCSxkMd+xWNwuklPm0QKNbuAbhPdqE4Od1TzM21vcnf1XPdkm2C0p8z1rm5XvXkKZ+sEYcz8DU5PTAUJn/kDoD0k9il06+dr3BHzQRQyibeRhmAbNFeYH+ZbJS4quoHlOx4AXJLp5Spab/XLS8AdPPkktJyD4I0GCfykUV7/2FsMp3RSah6p1a2tgPCZSEx5/ciEX6Sy/gSnhAAQ5m9i7VQYhNRG1ByoA5RtHs/bhmJcmv4RH7kf1Zw8kpA1h9tqb5GGpViMXWDtt/Jw4wHt5bFseDoQaRGuct6+sY/3jUCXJ5tYzsUp/FACzFvzV6cqLmVbvl446c3Ts79RayQYBrlK80tONAk4d/yXBWR9qU2rcgu64iFC+vHmQ9kpdKqxpwEyAPPmhzCgWfm+cW+o7a8jPuoLVrllDNSPj+ylCqjaVLmD68xPjEryIPQEDLCoDnc9LsiTsYHevUC01/Kmb5ueOgEM4E8hcULR+3tylysU7AekqMOsA/bStg2gRMn3mZMyAGZ3EHM330Bd4jx5N8EAwQLeuflAFsWSA0+l6cZtyKLIC5HyUAw=", "domain": ".naver.com", "path": "/", "expires": 1796953933.354015, "httpOnly": false, "secure": true, "sameSite": "Lax"}, {"name": "MM_v3_contents_rcmd", "value": "NEWS%3BSHOPPING%3BPLACE%3BLIVING%3BLIVINGHOME%3BSPORTS%3BFASHION-BEAUTY%3BCARGAME%3BHEALTH%3BDATA%3BLECTURE%3BENT%3BGAMEAPP%3BSHORTS%3BBBOOM", "domain": "m.naver.com", "path": "/", "expires": 1825897934.647587, "httpOnly": false, "secure": false, "sameSite": "Lax"}], "origins": [{"origin": "https://m.naver.com", "localStorage": [{"name": "glad_loader_policy_info", "value": "{\"regDate\":\"2026-11-11T01:52:16.369Z\",\"data\":{\"versionInfo\":{\"policyVersion\":\"261105.01\",\"loaderVersion\":\"1.6.2\",\"sdkVersion\":\"3.12.1\"},\"sdkInfo\":{},\"sentryInfo\":{\"enableSentry\":true,\"config\":{\"sampleRate\":0.001}}}}"}]}, {"origin": "https://nid.naver.com", "localStorage": [{"name": "glad_loader_policy_info", "value": "{\"regDate\":\"2026-11-11T01:51:09.707Z\",\"data\":{\"versionInfo\":{\"policyVersion\":\"261105.01\",\"loaderVersion\":\"1.6.2\",\"sdkVersion\":\"3.12.1\"},\"sdkInfo\":{\"latestRatio\":1,\"config\":{}},\"sentryInfo\":{\"enableSentry\":false,\"config\":{\"sampleRate\":0.001}}}}"}, {"name": "3fbddd8d15feb0d3", "value": "d50a3f1ee44e2ad5da1153bdb6d59ffef85d8d82173f593734a38ec9819adcd0"}, {"name": "d6277b37e628876c", "value": "d6649b429431b9633450f63108841824ff72b7a8d07596d48d5a5f9a1ece5f88"}, {"name": "gfp_uuid_iv", "value": "6fab8907-5350-4e13-ba44-906513973d32"}]}]}
+{
+  "cookies": [
+    {
+      "name": "NAC",
+      "value": "KP9OBURB7LVX",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1828921870.615887,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "NNB",
+      "value": "N4JLIDAUZLZWU",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1829615291.592569,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "nid_slevel",
+      "value": "-1",
+      "domain": ".nid.naver.com",
+      "path": "/",
+      "expires": 1825897924,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "NID_JST",
+      "value": "1zpD7DG0j6DEtl93TIZdjXCeHfEAJxb975T+5lJj77NiR6NSnogS2Nuuks/8NDrizqPCLedfB2X15nzafdmNrCP8UIG0lMlyqRNpijfwXk4+3iA8D3GLFLYCTMk3qjflxtkyEs+l1l9nfkbIaXIIifXwZKFNYelbeAXLK5d0X/o=",
+      "domain": ".nid.naver.com",
+      "path": "/",
+      "expires": 1811641925.766151,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "nid_inf",
+      "value": "-1593498266",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1796953933.353839,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "NID_AUT",
+      "value": "33tq7NLPvvMLD6ZDJYlwcd7hyMlosEnm2vBvyqqpUxfQ4a67R/llxlR6XTz9xaq5",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1828921933.35396,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "MM_v3_contents_rcmd",
+      "value": "NEWS%3BSHOPPING%3BPLACE%3BLIVING%3BLIVINGHOME%3BSPORTS%3BFASHION-BEAUTY%3BCARGAME%3BHEALTH%3BDATA%3BLECTURE%3BENT%3BGAMEAPP%3BSHORTS%3BBBOOM",
+      "domain": "m.naver.com",
+      "path": "/",
+      "expires": 1825897934.647587,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "user_uuid",
+      "value": "b43042f4-39c9-48d1-af2c-21f78d7de917",
+      "domain": "pay.naver.com",
+      "path": "/",
+      "expires": 1829615288.676404,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "bnb_tooltip_shown_finance_v1",
+      "value": "true",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1829615290.167739,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "SRT30",
+      "value": "1795055291",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1795057091.592611,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "SRT5",
+      "value": "1795055291",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1795055591.592638,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "NID_SES",
+      "value": "AAABvZUXCQb5C4F9FulSLlVMNl/xR9ihX3oxpPsyVSviP2qfUuuDDuR8/uOvbW+o/mngenhikB38gJbuTQfZJ5jFrsOXAhqazkvQd2CZDRC35FXQbFXKEVa2Sd9KABZGxKJZwxy/lfMnxmjp/S0UJN4Cg/l93LwjGvsWWOl/T88K4LBzevlRH/3qZAaN8g2WlrZLoLqtzfLICNloG90l7gXPHosLsBa+0FsVemDCB7DrwAbEIqtDXFiBzyz+DggJujMCJyJS7TiWjamf6WWMGs1SV3bOJAEKJvL/p6nLI8k/a1wOLjPmzpR6h9kQT72H3Ml5FuijNFpwNzDWKBRcG7a8BwewzltKgucFOaFYojd0f3gMa7Dts2g198PIjMyIJ/d/S8zT2bLwrMwJhWhUr0r0ROmOHM2qTCfJHg2ziP7h6sCKv21dKqZrhyHBBCdGj10+h+R7V0981VFpNXaenb4ZDHP/aADQ/5A2W5qEzccHM8h11PGiE+1SZ2W2MCBquuU2PBf3zZGbheiPZ791tddexCakVEpiH725/cek0Ei7Xf+2XBIdEqZSUtidcCW0d7m4sP85HumH2AV3JoxVBjljlrI=",
+      "domain": ".naver.com",
+      "path": "/",
+      "expires": 1797647389.259125,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "https://m.naver.com",
+      "localStorage": [
+        {
+          "name": "glad_loader_policy_info",
+          "value": "{\"regDate\":\"2026-11-11T01:52:16.369Z\",\"data\":{\"versionInfo\":{\"policyVersion\":\"261105.01\",\"loaderVersion\":\"1.6.2\",\"sdkVersion\":\"3.12.1\"},\"sdkInfo\":{},\"sentryInfo\":{\"enableSentry\":true,\"config\":{\"sampleRate\":0.001}}}}"
+        }
+      ]
+    },
+    {
+      "origin": "https://nid.naver.com",
+      "localStorage": [
+        {
+          "name": "glad_loader_policy_info",
+          "value": "{\"regDate\":\"2026-11-11T01:51:09.707Z\",\"data\":{\"versionInfo\":{\"policyVersion\":\"261105.01\",\"loaderVersion\":\"1.6.2\",\"sdkVersion\":\"3.12.1\"},\"sdkInfo\":{\"latestRatio\":1,\"config\":{}},\"sentryInfo\":{\"enableSentry\":false,\"config\":{\"sampleRate\":0.001}}}}"
+        },
+        {
+          "name": "3fbddd8d15feb0d3",
+          "value": "d50a3f1ee44e2ad5da1153bdb6d59ffef85d8d82173f593734a38ec9819adcd0"
+        },
+        {
+          "name": "d6277b37e628876c",
+          "value": "d6649b429431b9633450f63108841824ff72b7a8d07596d48d5a5f9a1ece5f88"
+        },
+        {
+          "name": "gfp_uuid_iv",
+          "value": "6fab8907-5350-4e13-ba44-906513973d32"
+        }
+      ]
+    },
+    {
+      "origin": "https://pay.naver.com",
+      "localStorage": [
+        {
+          "name": "glad_loader_policy_info",
+          "value": "{\"regDate\":\"2026-11-19T02:28:10.564Z\",\"data\":{\"versionInfo\":{\"policyVersion\":\"261105.01\",\"loaderVersion\":\"1.6.2\",\"sdkVersion\":\"3.12.1\"},\"sdkInfo\":{\"latestRatio\":1,\"config\":{}},\"sentryInfo\":{\"enableSentry\":false,\"config\":{\"sampleRate\":0.001}}}}"
+        },
+        {
+          "name": "paymentHistory.recentKeywords",
+          "value": "[]"
+        }
+      ]
+    }
+  ]
+}
