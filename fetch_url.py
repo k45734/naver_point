@@ -1,148 +1,195 @@
-import asyncio,re,cloudscraper,json
-import pytz
-import random
-from aiohttp import ClientSession
-from urllib.parse import urljoin
-from models import UrlVisit, CampaignUrl
-from bs4 import BeautifulSoup
+import asyncio
+import json
+import re
 from datetime import datetime
+from urllib.parse import urljoin, urlparse
+
+import cloudscraper
+import pytz
+from bs4 import BeautifulSoup
+from playwright.async_api import async_playwright
+
+from models import CampaignUrl, UrlVisit
+
 campaign_urls = set()
-seoul_tz = pytz.timezone('Asia/Seoul')
+seoul_tz = pytz.timezone("Asia/Seoul")
+
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 "
+    "Mobile/15E148 Safari/604.1"
+)
+
+_scraper = cloudscraper.create_scraper(
+    browser={"browser": "chrome", "platform": "windows", "mobile": False}
+)
+
 
 def get_ua():
-    #uastrings = [
-    #    "Mozilla/5.0 (Linux; Android 12; SM-S901B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.61 Mobile Safari/537.36",
-    #    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Mobile/15E148 Safari/604.1",
-    #    "Mozilla/5.0 (Linux; Android 11; Redmi Note 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.4896.127 Mobile Safari/537.36",
-    #    "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.5481.153 Mobile Safari/537.36",
-    #    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_3_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Mobile/15E148 Safari/604.1",
-    #    "Mozilla/5.0 (Linux; Android 10; M2006C3LG) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.97 Mobile Safari/537.36",
-    #    "Mozilla/5.0 (Linux; Android 12; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/19.0 Chrome/102.0.5005.125 Mobile Safari/537.36",
-    #    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/103.0.5060.63 Mobile/15E148 Safari/604.1",
-    #    "Mozilla/5.0 (Linux; Android 11; Lenovo TB-J606F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/99.0.4844.88 Safari/537.36",
-    #]
-    #return random.choice(uastrings)
-    return "Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Mobile/15E148 Safari/604.1"
+    return MOBILE_UA
 
 
-# [수정] 기존 fetch 함수를 cloudscraper 기반으로 변경
-async def fetch(url, session=None):
-    # Cloudflare 우회를 위한 스크래퍼 생성
-    scraper = cloudscraper.create_scraper(
-        browser={
-            'browser': 'chrome',
-            'platform': 'windows',
-            'mobile': False
-        }
-    )
+def _build_headers(url: str) -> dict:
+    parsed = urlparse(url)
+    origin = f"{parsed.scheme}://{parsed.netloc}/" if parsed.netloc else ""
+    headers = {
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "User-Agent": MOBILE_UA if "m.ppomppu.co.kr" in url else (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+    }
+    if origin:
+        headers["Referer"] = origin
+    return headers
+
+
+def _fetch_sync(url: str, timeout: int = 12) -> tuple[int, str | None]:
+    headers = _build_headers(url)
+    last_status = None
+    for attempt in range(2):
+        try:
+            response = _scraper.get(url, headers=headers, timeout=timeout)
+            last_status = response.status_code
+            if response.status_code == 200 and response.text:
+                return 200, response.text
+            if response.status_code not in (401, 403, 429, 500, 502, 503, 504):
+                return response.status_code, None
+        except Exception as e:
+            if attempt == 1:
+                print(f"접속 에러 ({url}): {e}")
+        if attempt == 0:
+            import time
+            time.sleep(1.5)
+    return last_status or 0, None
+
+
+async def _fetch_playwright_fallback(url: str) -> str | None:
     try:
-        # 이 한 줄이 핵심입니다. 차단 장벽을 뚫고 HTML을 가져옵니다.
-        response = scraper.get(url, timeout=10)
-        if response.status_code == 200:
-            return response.text
-        else:
-            print(f"접속 실패 (상태코드: {response.status_code}): {url}")
-            return None
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(
+                headless=True,
+                args=["--disable-blink-features=AutomationControlled"],
+            )
+            context = await browser.new_context(
+                user_agent=MOBILE_UA,
+                locale="ko-KR",
+                ignore_https_errors=True,
+            )
+            page = await context.new_page()
+            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_timeout(2500)
+            html = await page.content()
+            await context.close()
+            await browser.close()
+            if html and "Just a moment" not in html:
+                return html
     except Exception as e:
-        print(f"접속 에러 ({url}): {e}")
-        return None
-		
-import xml.etree.ElementTree as ET
+        print(f"Playwright 폴백 실패 ({url}): {e}")
+    return None
+
+
+async def fetch(url, session=None, allow_playwright: bool = True):
+    status, html = await asyncio.to_thread(_fetch_sync, url)
+    if status == 200 and html:
+        return html
+
+    if allow_playwright and status in (401, 403, 429, 503):
+        print(f"접속 실패 (상태코드: {status}) -> Playwright 폴백 시도: {url}")
+        fallback_html = await _fetch_playwright_fallback(url)
+        if fallback_html:
+            return fallback_html
+
+    if status:
+        print(f"접속 실패 (상태코드: {status}): {url}")
+    return None
+
 
 async def process_url(url, session, process_func):
-    # RSS 피드 주소인 경우 xml 파서를 사용하여 데이터 누락 방지
     parser = "xml" if "rss" in url.lower() or "feeds" in url.lower() else "html.parser"
-    
-    response = await fetch(url, session)
-    if response:
-        soup = BeautifulSoup(response, parser)
-        await process_func(url, soup, session)	
-	
-async def process_blogspot_rss(url, soup, session):
+    html = await fetch(url, session)
+    if html:
+        soup = BeautifulSoup(html, parser)
+        await process_func(url, soup, session, raw_html=html)
+
+
+async def process_blogspot_rss(url, soup, session, raw_html=None):
     print(f"\n블로그 RSS 수집 시작 - {datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S')}")
     initial_count = len(campaign_urls)
-
-    # 제외할 주소 목록
     exclude_list = ["new-m.pay.naver.com/pcpay/eventbenefit", "pay.naver.com/about"]
 
-    # 1. RSS(item) 또는 Atom(entry) 태그 모두 찾기
-    items = soup.find_all(['item', 'entry'])
+    items = soup.find_all(["item", "entry"])
     if not items:
-        # 네임스페이스 대응 (태그 이름 뒤쪽만 검사)
-        items = soup.find_all(lambda tag: tag.name.split(':')[-1] in ['item', 'entry'])
+        items = soup.find_all(lambda tag: tag.name.split(":")[-1] in ["item", "entry"])
 
     print(f"피드에서 찾은 게시글 후보: {len(items)}개")
 
     for item in items:
-        # 본문 내용 추출
-        content_tag = item.find(['description', 'content', 'summary'])
+        content_tag = item.find(["description", "content", "summary"])
         if content_tag:
             content_html = content_tag.text
-            # 2. 정규식으로 네이버 링크 싹 긁어오기
             raw_links = re.findall(r'https?://[^\s<>"]+naver\.com[^\s<>"]*', content_html)
-            
             for href in raw_links:
-                # 제외 목록 체크 및 중복 제거
                 if not any(ex in href for ex in exclude_list):
                     campaign_urls.add(href)
 
     added = len(campaign_urls) - initial_count
     print(f"블로그에서 수집된 URL 수: {added}개")
-	
-async def process_ppomppu_url(url, soup, session):
-    print("뽐뿌 URL 수집 시작 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
+
+
+async def process_ppomppu_url(url, soup, session, raw_html=None):
+    print("뽐뿌 URL 수집 시작 - " + datetime.now(seoul_tz).strftime("%Y-%m-%d %H:%M:%S"))
     initial_count = len(campaign_urls)
     base_url = "https://m.ppomppu.co.kr"
-    naver_links = []
-    for a_tag in soup.find_all('a', href=True):
-        if '네이버페이' in a_tag.text:
-            naver_links.append(a_tag['href'])
+    naver_links = [
+        a_tag["href"]
+        for a_tag in soup.find_all("a", href=True)
+        if "네이버페이" in a_tag.text
+    ]
 
     for link in naver_links:
         full_link = urljoin(base_url, link)
-        res = await fetch(full_link, session)
-        try:
-            inner_soup = BeautifulSoup(res, "html.parser")
-        except Exception as e:
-            print(f"{full_link} - {e}")
+        res = await fetch(full_link, session, allow_playwright=False)
+        if not res:
             continue
+        inner_soup = BeautifulSoup(res, "html.parser")
         for a_tag in inner_soup.find_all("a", class_="noeffect", href=True):
-            if a_tag["href"].startswith("https://s.ppomppu.co.kr?idno=coupon"):
-                if len(a_tag["href"]) > 40:
-                    campaign_urls.add(a_tag["href"])
+            href = a_tag["href"]
+            if href.startswith("https://s.ppomppu.co.kr?idno=coupon") and len(href) > 40:
+                campaign_urls.add(href)
+
     added_count = len(campaign_urls) - initial_count
     print(f"뽐뿌에서 수집된 URL 수: {added_count}")
-    print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime('%Y-%m-%d %H:%M:%S'))
-	
-# 1. 클리앙 (선택자 단순화 및 텍스트 검사 강화)
-async def process_clien_url(url, soup, session):
+    print("뽐뿌 URL 수집 종료 - " + datetime.now(seoul_tz).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+async def process_clien_url(url, soup, session, raw_html=None):
     print(f"클리앙 분석 시작: {url}")
     initial_count = len(campaign_urls)
     base_url = "https://www.clien.net"
-    
-    # 1. 목록에서 제목과 링크 추출 (data-role 활용)
+
     items = soup.find_all("a", {"data-role": "list-title-text"})
-    
     for a_tag in items:
-        # 줄바꿈, 탭 등 지저분한 공백 제거 (로컬 테스트 성공의 핵심)
-        title = a_tag.get_text().replace('\n','').replace('\t','').replace('\r','').strip()
-        
-        # 키워드 필터링
+        title = (
+            a_tag.get_text()
+            .replace("\n", "")
+            .replace("\t", "")
+            .replace("\r", "")
+            .strip()
+        )
         if any(kw in title for kw in ["네이버", "N페이", "네페", "NPAY", "포인트"]):
-            href = a_tag['href']
-            full_link = urljoin(base_url, href)
-            
-            # 2. 상세 페이지 진입
-            res = await fetch(full_link, session)
+            full_link = urljoin(base_url, a_tag["href"])
+            res = await fetch(full_link, session, allow_playwright=False)
             if res:
                 inner_soup = BeautifulSoup(res, "html.parser")
-                # 클리앙 본문의 가변적인 클래스 대응
-                content = inner_soup.select_one('.post_article') or inner_soup.select_one('.post_content')
-                
+                content = inner_soup.select_one(".post_article") or inner_soup.select_one(
+                    ".post_content"
+                )
                 if content:
                     for link in content.find_all("a", href=True):
                         raw_href = link["href"]
-                        # 네이버 관련 링크만 선별 수집
                         if "naver.com" in raw_href:
                             campaign_urls.add(raw_href)
 
@@ -150,96 +197,75 @@ async def process_clien_url(url, soup, session):
     print(f"클리앙 수집 완료: +{added}개")
 
 
-async def process_damoang_url(url, soup, session, session_db=None):
+async def process_damoang_url(url, soup, session, session_db=None, raw_html=None):
     print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
     initial_count = len(campaign_urls)
-    
-    # Cloudflare 우회를 위해 scraper 사용
-    scraper = cloudscraper.create_scraper()
-    
-    try:
-        response = scraper.get(url, timeout=15)
-        if response.status_code != 200:
-            print(f"❌ 다모앙 접속 실패 (Status: {response.status_code})")
-            return
-            
-        html_text = response.text
 
-        # 1. postsData 내의 posts 배열 추출
-        # 자바스크립트 객체 형태이므로 posts: [ ... ] 구조를 찾습니다.
-        list_match = re.search(r'posts:\s*(\[.*?\])\s*\}\s*,', html_text, re.DOTALL)
-        if not list_match:
-            # 패턴이 조금 다를 경우를 대비한 2차 시도
-            list_match = re.search(r'posts:\s*(\[.*?\])', html_text, re.DOTALL)
+    html_text = raw_html or (soup.decode() if soup else "")
+    if not html_text:
+        print("게시글 데이터 블록을 찾을 수 없습니다.")
+        return
 
-        if not list_match:
-            print("❌ 게시글 데이터 블록을 찾을 수 없습니다.")
-            return
+    list_match = re.search(r"posts:\s*(\[.*?\])\s*\}\s*,", html_text, re.DOTALL)
+    if not list_match:
+        list_match = re.search(r"posts:\s*(\[.*?\])", html_text, re.DOTALL)
+    if not list_match:
+        print("게시글 데이터 블록을 찾을 수 없습니다.")
+        return
 
-        raw_data = list_match.group(1)
+    clean_data = list_match.group(1).replace("void 0", "null")
+    post_pattern = re.compile(
+        r"\{id:(?P<id>\d+),title:\"(?P<title>.*?)\",.*?\}",
+        re.DOTALL,
+    )
+    matches = list(post_pattern.finditer(clean_data))
+    print(f"총 {len(matches)}개의 게시글 후보를 발견했습니다.")
 
-        # 2. 자바스크립트 전용 문법 보정 (void 0 -> null)
-        clean_data = raw_data.replace("void 0", "null")
-        
-        # 3. 개별 게시글 객체 파싱 (정규식 사용)
-        # 키값에 따옴표가 없는 자바스크립트 구조에 최적화된 패턴
-        post_pattern = re.compile(
-            r'\{'
-            r'id:(?P<id>\d+),'
-            r'title:"(?P<title>.*?)",'
-            r'.*?\}', re.DOTALL
-        )
-        
-        matches = list(post_pattern.finditer(clean_data))
-        print(f"✅ 총 {len(matches)}개의 게시글 후보를 발견했습니다.")
-
-        target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
-        
-        for match in matches:
-            p_id = match.group('id')
-            p_title = match.group('title')
-            
-            # 키워드 필터링
-            if any(kw in p_title for kw in target_keywords):
-                print(f"🔍 [매칭 확인] {p_title[:20]}...")
-                
-                # 다모앙은 목록에 네이버 링크가 직접 노출되지 않으므로 상세 페이지로 이동
-                post_url = f"https://damoang.net/economy/{p_id}"
-                try:
-                    # 상세 페이지 접속 및 내부 링크(naver.com) 추출
-                    res = scraper.get(post_url, timeout=10)
-                    if res.status_code == 200:
-                        inner_soup = BeautifulSoup(res.text, "html.parser")
-                        f_count = 0
-                        for a in inner_soup.find_all("a", href=True):
-                            href = a["href"]
-                            if "naver.com" in href:
-                                campaign_urls.add(href)
-                                f_count += 1
-                        if f_count > 0:
-                            print(f"   => 상세페이지에서 {f_count}개 수집 완료")
-                except Exception as e:
-                    print(f"   => 상세페이지 접속 실패 ({p_id}): {e}")
-
-    except Exception as e:
-        print(f"❌ 다모앙 분석 중 오류 발생: {e}")
+    target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
+    for match in matches:
+        p_id = match.group("id")
+        p_title = match.group("title")
+        if any(kw in p_title for kw in target_keywords):
+            print(f"[매칭 확인] {p_title[:20]}...")
+            post_url = f"https://damoang.net/economy/{p_id}"
+            res = await fetch(post_url, session, allow_playwright=False)
+            if res:
+                inner_soup = BeautifulSoup(res, "html.parser")
+                f_count = 0
+                for a in inner_soup.find_all("a", href=True):
+                    href = a["href"]
+                    if "naver.com" in href:
+                        campaign_urls.add(href)
+                        f_count += 1
+                if f_count > 0:
+                    print(f"   => 상세페이지에서 {f_count}개 수집 완료")
 
     added = len(campaign_urls) - initial_count
     print(f"다모앙 최종 수집 완료: +{added}개")
-	
+
+
 async def save_naver_campaign_urls(session_db):
-    urls = [
-        ("https://www.clien.net/service/board/jirum?category=1000240", process_clien_url),
-        ("https://m.ppomppu.co.kr/new/bbs_list.php?id=coupon&extref=1", process_ppomppu_url),
+    sources = [
+        (
+            "https://www.clien.net/service/board/jirum?category=1000240",
+            process_clien_url,
+        ),
+        (
+            "https://m.ppomppu.co.kr/new/bbs_list.php?id=coupon&extref=1",
+            process_ppomppu_url,
+        ),
         ("https://damoang.net/economy", process_damoang_url),
-        ("https://luckyquiz3.blogspot.com/feeds/posts/default/-/기타?alt=rss", process_blogspot_rss)
+        (
+            "https://luckyquiz3.blogspot.com/feeds/posts/default/-/기타?alt=rss",
+            process_blogspot_rss,
+        ),
     ]
-    async with ClientSession() as session:
-        for url, process_func in urls:
-            try:
-                await process_url(url, session, process_func)
-            except Exception as e:
-                print(f"{url} - {e}")
+    for url, process_func in sources:
+        try:
+            await process_url(url, None, process_func)
+        except Exception as e:
+            print(f"{url} - {e}")
+
     for link in campaign_urls:
         existing_url = session_db.query(CampaignUrl).filter_by(url=link).first()
         if not existing_url:
@@ -248,16 +274,32 @@ async def save_naver_campaign_urls(session_db):
 
 async def fetch_naver_campaign_urls(session_db, nid):
     campaign_links = set()
-    for link in campaign_urls:
-        available_url = session_db.query(CampaignUrl).filter_by(url=link, is_available=True).first()
+    candidate_urls = (
+        campaign_urls
+        if campaign_urls
+        else {
+            row.url
+            for row in session_db.query(CampaignUrl)
+            .filter_by(is_available=True)
+            .all()
+        }
+    )
+    for link in candidate_urls:
+        available_url = (
+            session_db.query(CampaignUrl)
+            .filter_by(url=link, is_available=True)
+            .first()
+        )
         if available_url:
-            existing_visit = session_db.query(UrlVisit).filter_by(url=link, user_id=nid).first()
+            existing_visit = (
+                session_db.query(UrlVisit).filter_by(url=link, user_id=nid).first()
+            )
             if not existing_visit:
                 campaign_links.add(link)
     return campaign_links
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from database import Database
 
     db = Database()
