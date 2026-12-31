@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml
+          pip install playwright aiohttp pytz beautifulsoup4 python-dotenv python-telegram-bot sqlalchemy cloudscraper lxml cryptography
 
       - name: Install Playwright Browsers
         # 캐시 체크를 제거하고 항상 실행합니다. 
