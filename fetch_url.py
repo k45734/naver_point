@@ -1,6 +1,6 @@
 import asyncio
-import json
 import re
+import time
 from datetime import datetime
 from urllib.parse import urljoin, urlparse
 
@@ -35,10 +35,14 @@ def _build_headers(url: str) -> dict:
     headers = {
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
-        "User-Agent": MOBILE_UA if "m.ppomppu.co.kr" in url else (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
+        "User-Agent": (
+            MOBILE_UA
+            if "m.ppomppu.co.kr" in url
+            else (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            )
         ),
     }
     if origin:
@@ -61,7 +65,6 @@ def _fetch_sync(url: str, timeout: int = 12) -> tuple[int, str | None]:
             if attempt == 1:
                 print(f"접속 에러 ({url}): {e}")
         if attempt == 0:
-            import time
             time.sleep(1.5)
     return last_status or 0, None
 
@@ -79,13 +82,32 @@ async def _fetch_playwright_fallback(url: str) -> str | None:
                 ignore_https_errors=True,
             )
             page = await context.new_page()
-            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            await page.wait_for_timeout(2500)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            try:
+                await page.wait_for_load_state("networkidle", timeout=10000)
+            except Exception:
+                await page.wait_for_timeout(3000)
             html = await page.content()
+            status = resp.status if resp else None
+            title = (await page.title() or "").strip()
             await context.close()
             await browser.close()
-            if html and "Just a moment" not in html:
-                return html
+
+            blocked_markers = (
+                "just a moment",
+                "attention required",
+                "access denied",
+                "checking your browser",
+                "cloudflare",
+            )
+            lower_title = title.lower()
+            if status in (401, 403) or any(m in lower_title for m in blocked_markers):
+                print(
+                    f"[다모앙] Playwright 차단/챌린지 감지 "
+                    f"(status={status}, title={title!r}, len={len(html)})"
+                )
+                return None
+            return html
     except Exception as e:
         print(f"Playwright 폴백 실패 ({url}): {e}")
     return None
@@ -200,31 +222,48 @@ async def process_clien_url(url, soup, session, raw_html=None):
 async def process_damoang_url(url, soup, session, session_db=None, raw_html=None):
     print(f"\n--- 다모앙 실전 분석 시작 ({url}) ---")
     initial_count = len(campaign_urls)
+    target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
 
     html_text = raw_html or (soup.decode() if soup else "")
     if not html_text:
-        print("게시글 데이터 블록을 찾을 수 없습니다.")
+        print("[다모앙] HTML이 비어 있어 건너뜁니다.")
         return
 
     list_match = re.search(r"posts:\s*(\[.*?\])\s*\}\s*,", html_text, re.DOTALL)
     if not list_match:
         list_match = re.search(r"posts:\s*(\[.*?\])", html_text, re.DOTALL)
-    if not list_match:
-        print("게시글 데이터 블록을 찾을 수 없습니다.")
-        return
 
-    clean_data = list_match.group(1).replace("void 0", "null")
-    post_pattern = re.compile(
-        r"\{id:(?P<id>\d+),title:\"(?P<title>.*?)\",.*?\}",
-        re.DOTALL,
-    )
-    matches = list(post_pattern.finditer(clean_data))
-    print(f"총 {len(matches)}개의 게시글 후보를 발견했습니다.")
+    candidates = []
+    if list_match:
+        clean_data = list_match.group(1).replace("void 0", "null")
+        post_pattern = re.compile(
+            r'\{id:(?P<id>\d+),title:"(?P<title>.*?)",.*?\}' ,
+            re.DOTALL,
+        )
+        candidates = [
+            (m.group("id"), m.group("title")) for m in post_pattern.finditer(clean_data)
+        ]
+    else:
+        page_soup = soup or BeautifulSoup(html_text, "html.parser")
+        title = page_soup.title.get_text(strip=True) if page_soup.title else "no-title"
+        for a in page_soup.find_all("a", href=True):
+            m = re.search(r"/economy/(\d+)(?:[/?#]|$)", a["href"])
+            if m:
+                candidates.append((m.group(1), a.get_text(" ", strip=True)))
+        if not candidates:
+            snippet = re.sub(r"\s+", " ", page_soup.get_text(" ", strip=True))[:160]
+            print(
+                f"[다모앙] 게시글 데이터 블록 없음 "
+                f"(title={title!r}, len={len(html_text)}, snippet={snippet!r})"
+            )
+            return
 
-    target_keywords = ["네이버", "N페이", "네페", "NPAY", "포인트", "돈봉투"]
-    for match in matches:
-        p_id = match.group("id")
-        p_title = match.group("title")
+    print(f"총 {len(candidates)}개의 게시글 후보를 발견했습니다.")
+    seen_ids = set()
+    for p_id, p_title in candidates:
+        if p_id in seen_ids:
+            continue
+        seen_ids.add(p_id)
         if any(kw in p_title for kw in target_keywords):
             print(f"[매칭 확인] {p_title[:20]}...")
             post_url = f"https://damoang.net/economy/{p_id}"
